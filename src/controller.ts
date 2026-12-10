@@ -7,6 +7,7 @@ import { Vad } from "./audio.ts"
 import { VoiceEngine, type Turn } from "./engine.ts"
 import { createRealtimeSession, type RealtimeSession } from "./realtime.ts"
 import { chat, speechChunks, speakable, playClip, synthesize, transcribe, type AudioClip, type ProviderDeps } from "./providers.ts"
+import { applyGain } from "./audio.ts"
 import { askOpencode } from "./bridge.ts"
 import { normalizeConfig, resolveConfig, type ConfigLayer, type VoiceConfig } from "./config.ts"
 import type { OpenCodeClient } from "@opencode/client"
@@ -47,6 +48,7 @@ export function createVoiceController(input: ControllerInput) {
   const [callActive, setCallActive] = createSignal(false)
   const [recording, setRecording] = createSignal(false)
   const [muted, setMuted] = createSignal(false)
+  const [pttActive, setPttActive] = createSignal(false)
   const [status, setStatus] = createSignal("")
   const [sources, setSources] = createSignal(initial.sources)
   const [warnings, setWarnings] = createSignal(initial.warnings)
@@ -61,6 +63,8 @@ export function createVoiceController(input: ControllerInput) {
   let realtimeAssistantBuffer = ""
   let disposed = false
   const abort = new AbortController()
+  /** Only speech is cancelled by `stop()`; a call stays open. */
+  let speechAbort = new AbortController()
 
   const deps: ProviderDeps = {
     fetch: (url, init) => fetch(url, init),
@@ -85,10 +89,14 @@ export function createVoiceController(input: ControllerInput) {
     engine = new VoiceEngine({
       config,
       providers: deps,
-      transcribe: (pcm, providerDeps) => transcribe({ pcm, sampleRate: config.input.sampleRate, config }, providerDeps),
-      chat: (messages, tools, providerDeps) => chat({ messages, tools, config }, providerDeps),
-      synthesize: (text, providerDeps) => synthesize({ text, config }, providerDeps),
+      transcribe: (pcm, providerDeps) =>
+        transcribe({ pcm, sampleRate: config.input.sampleRate, config }, { ...providerDeps, timeoutMs: config.stt.timeoutMs }),
+      chat: (messages, tools, providerDeps) =>
+        chat({ messages, tools, config }, { ...providerDeps, timeoutMs: config.llm.timeoutMs }),
+      synthesize: (text, providerDeps) =>
+        synthesize({ text, config }, { ...providerDeps, timeoutMs: config.tts.timeoutMs }),
       play: (clip, providerDeps) => playClip(clip, config, { ...providerDeps, env: process.env }),
+      volume: (clip) => applyVolume(clip, config.output.volume),
       askOpencode: (instruction, signal) => ask(instruction, signal),
       emitState: applyState,
       emitTurn: () => setTurns(engine?.history ?? []),
@@ -122,20 +130,71 @@ export function createVoiceController(input: ControllerInput) {
     if (!configState.behavior.speakReplies) return
     const clean = speakable(text)
     if (!clean) return
+    speechAbort.abort()
+    speechAbort = new AbortController()
     applyState("speaking")
     try {
       for (const chunk of speechChunks(clean, configState)) {
+        if (speechAbort.signal.aborted) return
         const clip: AudioClip = await synthesize(
           { text: chunk, config: configState },
-          { ...deps, signal: abort.signal },
+          { ...deps, signal: speechAbort.signal, timeoutMs: configState.tts.timeoutMs },
         )
-        await playClip(clip, configState, { ...deps, signal: abort.signal })
+        await playClip(applyVolume(clip, configState.output.volume), configState, {
+          ...deps,
+          signal: speechAbort.signal,
+        })
       }
     } catch (error) {
+      if (speechAbort.signal.aborted) {
+        applyState(muted() ? "muted" : callActive() ? "listening" : "idle")
+        return
+      }
       fail(error)
       return
     }
     applyState(muted() ? "muted" : callActive() ? "listening" : "idle")
+  }
+
+  function applyVolume(clip: AudioClip, volume: number) {
+    if (volume >= 1 || clip.format !== "wav") return clip
+    // Scale only the sample data, after the 44-byte header.
+    if (clip.data.length <= 44) return clip
+    const header = clip.data.subarray(0, 44)
+    const body = applyGain(clip.data.subarray(44), volume)
+    return { ...clip, data: Buffer.concat([header, body]) }
+  }
+
+  /** Cancel speech without ending the call. */
+  function stopSpeech() {
+    speechAbort.abort()
+    speechAbort = new AbortController()
+    engine?.stop()
+    realtime?.interrupt()
+    if (callActive()) applyState(muted() ? "muted" : "listening")
+  }
+
+  /** A short two-note cue, so listening has an audible start. */
+  async function chime() {
+    if (!configState.output.chime) return
+    try {
+      const sampleRate = 24000
+      const note = (frequency: number, ms: number) => {
+        const samples = Math.round((sampleRate * ms) / 1000)
+        const pcm = Buffer.alloc(samples * 2)
+        for (let index = 0; index < samples; index++) {
+          const envelope = Math.min(1, index / 200) * Math.min(1, (samples - index) / 400)
+          const value = Math.sin((index / sampleRate) * 2 * Math.PI * frequency) * 0.18 * envelope
+          pcm.writeInt16LE(Math.round(value * 32767), index * 2)
+        }
+        return pcm
+      }
+      const { pcmToWav } = await import("./audio.ts")
+      const pcm = Buffer.concat([note(660, 70), note(990, 90)])
+      await playClip({ data: pcmToWav(pcm, { sampleRate, channels: 1 }), format: "wav" }, configState, deps)
+    } catch (error) {
+      input.log(`chime failed: ${error instanceof Error ? error.message : String(error)}`, "debug")
+    }
   }
 
   function fail(error: unknown) {
@@ -171,10 +230,22 @@ export function createVoiceController(input: ControllerInput) {
         setLevel(0)
         return
       }
+      const level = measure(frame)
+      // Barge-in: speaking, and the room is loud enough to be a voice. Stop
+      // playback immediately so the user is not talking over the agent.
+      if (
+        configState.output.bargeIn &&
+        state() === "speaking" &&
+        level >= configState.input.vad.threshold * 2.5
+      ) {
+        stopSpeech()
+        vad!.reset()
+      }
       if (configState.input.mode === "push-to-talk") {
-        // Push-to-talk only captures while the user holds the key; `pushToTalk`
-        // decides when to flush. Still reflect the level so the orb reacts.
-        setLevel(Math.min(1, measure(frame) * 6))
+        // Push-to-talk captures only between the two presses; `pushToTalk`
+        // decides when to start and flush. Still reflect the level for the orb.
+        if (pttActive()) for (const event of vad!.push(frame)) collect(event)
+        setLevel(Math.min(1, level * 6))
         return
       }
       // Half duplex: never listen while the model is thinking or speaking.
@@ -183,24 +254,26 @@ export function createVoiceController(input: ControllerInput) {
         setLevel(0)
         return
       }
-      for (const event of vad!.push(frame)) {
-        if (event.type === "speech-start") {
-          applyState("listening")
-          setStatus("hearing you…")
-        }
-        if (event.type === "discarded") setLevel(0)
-        if (event.type === "speech-end") {
-          setLevel(0)
-          setStatus("transcribing…")
-          void ensureEngine()
-            .handleUtterance(event.pcm, configState.input.sampleRate)
-            .finally(() => setStatus(""))
-        }
-      }
-      setLevel(Math.min(1, (vad!.listening ? 1 : 0) * Math.max(0, measure(frame) * 6)))
+      for (const event of vad!.push(frame)) collect(event)
+      setLevel(Math.min(1, (vad!.listening ? 1 : 0) * Math.max(0, level * 6)))
     })
     microphone?.start()
     setRecording(true)
+  }
+
+  function collect(event: import("./audio.ts").VadEvent) {
+    if (event.type === "speech-start") {
+      applyState("listening")
+      setStatus("hearing you…")
+    }
+    if (event.type === "discarded") setLevel(0)
+    if (event.type === "speech-end") {
+      setLevel(0)
+      setStatus("transcribing…")
+      void ensureEngine()
+        .handleUtterance(event.pcm, configState.input.sampleRate)
+        .finally(() => setStatus(""))
+    }
   }
 
   function measure(frame: Buffer) {
@@ -257,6 +330,7 @@ export function createVoiceController(input: ControllerInput) {
         setStatus("")
       }
       startCapture()
+      void chime()
       applyState(muted() ? "muted" : "listening")
     } catch (error) {
       setCallActive(false)
@@ -300,21 +374,24 @@ export function createVoiceController(input: ControllerInput) {
       if (active) setRecording(true)
       return
     }
-    if (!active) {
-      setRecording(false)
-      const events = vad?.flush() ?? []
-      for (const event of events) {
-        if (event.type === "speech-end") {
-          setStatus("transcribing…")
-          await ensureEngine().handleUtterance(event.pcm, configState.input.sampleRate)
-          setStatus("")
-        }
-      }
+    if (active) {
+      setPttActive(true)
+      setRecording(true)
+      vad?.reset()
+      applyState("listening")
+      setStatus("listening — release to send…")
       return
     }
-    setRecording(true)
-    vad?.reset()
-    applyState("listening")
+    setPttActive(false)
+    setRecording(false)
+    setStatus("transcribing…")
+    const events = vad?.flush() ?? []
+    for (const event of events) {
+      if (event.type === "speech-end") {
+        await ensureEngine().handleUtterance(event.pcm, configState.input.sampleRate)
+      }
+    }
+    setStatus("")
   }
 
   /** Typed text always goes to the *real* agent, then the answer is spoken. */
@@ -474,9 +551,12 @@ export function createVoiceController(input: ControllerInput) {
     hangup,
     toggleMute,
     pushToTalk,
+    /** In push-to-talk mode, toggle capture without needing key-up events. */
+    togglePushToTalk: () => pushToTalk(!pttActive()),
     sendTyped,
     speak,
-    stop: () => engine?.stop() ?? realtime?.interrupt(),
+    stop: stopSpeech,
+    chime,
     // diagnostics
     describe: () => ({
       state: state(),

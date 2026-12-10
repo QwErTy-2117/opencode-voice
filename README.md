@@ -81,6 +81,7 @@ Restart OpenCode (or run `/reload`). Then:
 | `/voice-doctor` | Show providers, keys, orb, and audio devices |
 | `/voice-preview` | Preview the orb in a dialog |
 | `/voice-presets groq` | Apply a preset by name |
+| `/voice-talk` or `alt+space` | Start or send a push-to-talk utterance |
 | `alt+m` | Mute / unmute the microphone |
 
 ## Quick start
@@ -173,7 +174,7 @@ The full reference, environment variables, provider details, and troubleshooting
 
 ```bash
 npm install
-npm test        # 64 unit tests over the orb, audio, VAD, config, presets, engine
+npm test        # 66 unit tests over the orb, audio, VAD, config, presets, engine
 npm run typecheck
 ```
 

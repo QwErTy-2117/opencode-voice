@@ -122,12 +122,12 @@ npm test          # node --test with type stripping
 npm run typecheck # tsc --noEmit
 ```
 
-63 tests, grouped by module:
+66 tests, grouped by module:
 
 | File | Covers |
 | --- | --- |
 | `test/core.test.ts` | orb geometry and states, WAV/RMS/resample, VAD, chunking, config precedence and validation, provider wire formats, speakable text, presets, bridge extraction |
-| `test/engine.test.ts` | utterance lifecycle, tool delegation, direct mode, mute, history bounds, chunking, error surfacing |
+| `test/engine.test.ts` | utterance lifecycle, tool delegation, direct mode, mute, auto-listen, history bounds, chunking, error surfacing |
 
 No network, no audio device, no API key.
 

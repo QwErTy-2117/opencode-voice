@@ -24,6 +24,15 @@ export type ProviderDeps = {
   fetch: FetchLike
   env: Record<string, string | undefined>
   signal?: AbortSignal
+  /** Per-request timeout in milliseconds, combined with `signal`. */
+  timeoutMs?: number
+}
+
+/** Combine the caller's abort signal with a timeout, when one is configured. */
+export function requestSignal(deps: ProviderDeps) {
+  const timeout = deps.timeoutMs && deps.timeoutMs > 0 ? AbortSignal.timeout(deps.timeoutMs) : undefined
+  if (!deps.signal || !timeout) return deps.signal ?? timeout
+  return AbortSignal.any([deps.signal, timeout])
 }
 
 const trimSlash = (value: string) => value.replace(/\/+$/, "")
@@ -85,7 +94,7 @@ async function openAiTranscribe(
     method: "POST",
     headers: deps.key ? { Authorization: `Bearer ${deps.key}` } : {},
     body: form,
-    signal: deps.signal,
+    signal: requestSignal(deps),
   })
   if (!response.ok) throw await failure(response, "Transcription")
   const data = (await response.json()) as { text?: string }
@@ -100,7 +109,7 @@ async function dashscopeTranscribe(input: TranscribeInput, deps: ProviderDeps, k
   const response = await deps.fetch(`${base}/chat/completions`, {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    signal: deps.signal,
+    signal: requestSignal(deps),
     body: JSON.stringify({
       model: config.stt.model || "qwen3-asr-flash",
       messages: [{ role: "user", content: [{ type: "input_audio", input_audio: { data: url } }] }],
@@ -181,7 +190,7 @@ export async function chat(input: ChatInput, deps: ProviderDeps): Promise<ChatRe
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
-    signal: deps.signal,
+    signal: requestSignal(deps),
   })
   if (!response.ok) throw await failure(response, "Chat")
   const data = (await response.json()) as {
@@ -240,7 +249,7 @@ export async function synthesize(input: SynthesizeInput, deps: ProviderDeps): Pr
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify(payload),
-    signal: deps.signal,
+    signal: requestSignal(deps),
   })
   if (!response.ok) throw await failure(response, "Speech synthesis")
   const bytes = Buffer.from(await response.arrayBuffer())

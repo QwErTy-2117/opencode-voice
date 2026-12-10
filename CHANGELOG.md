@@ -37,7 +37,11 @@ First release.
 - Voice activity detection with preroll, minimum speech, silence window, and utterance cap; TTS
   chunking that respects Orpheus's 200-character limit; markdown-to-speech normalisation.
 - A typed RPC contract (`opencode-qwen-voice/rpc`) and a small server part for status.
-- 63 unit tests over the orb, audio maths, VAD, chunking, configuration, provider wire formats,
+- 66 unit tests over the orb, audio maths, VAD, chunking, configuration, provider wire formats,
   presets, the bridge, and the conversation engine.
+- Per-request timeouts on every provider call (`timeoutMs` in each stage), combined with the call's
+  abort signal.
+- Output volume applied to synthesised PCM, an optional listening chime, barge-in that stops playback
+  when the microphone hears a voice, and auto-listen that resumes listening after each answer.
 - Documentation: getting started, configuration reference, providers, realtime mode, the orb,
   architecture, troubleshooting, and contributing.

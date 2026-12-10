@@ -11,13 +11,18 @@ function harness(options: {
   transcribe?: string
   answer?: string
   speak?: boolean
+  autoListen?: boolean
 } = {}) {
   const spoken: string[] = []
   const delegated: string[] = []
   const states: string[] = []
   const config = normalizeConfig({
     ...DEFAULT_CONFIG,
-    behavior: { ...DEFAULT_CONFIG.behavior, speakReplies: options.speak ?? true },
+    behavior: {
+      ...DEFAULT_CONFIG.behavior,
+      speakReplies: options.speak ?? true,
+      autoListen: options.autoListen ?? true,
+    },
   })
   const engine = new VoiceEngine({
     config,
@@ -50,7 +55,8 @@ test("an utterance is transcribed, answered, spoken, and remembered", async () =
   assert.equal(engine.history[0].text, "hello agent")
   assert.ok(states.includes("thinking"))
   assert.ok(states.includes("speaking"))
-  assert.equal(states.at(-1), "idle")
+  // auto-listen resumes the call after the answer.
+  assert.equal(states.at(-1), "listening")
 })
 
 test("a tool call delegates to the session and speaks the answer", async () => {
@@ -219,6 +225,12 @@ test("no speech is produced when speakReplies is off", async () => {
   await engine.handleUtterance(Buffer.alloc(320), 16000)
   assert.deepEqual(spoken, [])
   assert.equal(engine.history.length, 2)
+})
+
+test("auto-listen off returns to idle", async () => {
+  const { engine, states } = harness({ autoListen: false })
+  await engine.handleUtterance(Buffer.alloc(320), 16000)
+  assert.equal(states.at(-1), "idle")
 })
 
 test("the tool schema is a strict JSON schema", () => {

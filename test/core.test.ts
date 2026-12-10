@@ -2,7 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { renderOrbFrame, renderOrbLines, fitOrb, stateLabel, colorForLevel } from "../src/orb.ts"
 import { chunkText, pcmToWav, rms, toMono, Vad, resample, splitOnSilence, toWav16k } from "../src/audio.ts"
-import { DEFAULT_CONFIG, merge, normalizeConfig, resolveConfig, resolveApiKey, missingSettings, describeConfig } from "../src/config.ts"
+import { DEFAULT_CONFIG, merge, normalizeConfig, resolveConfig, resolveApiKey, missingSettings, describeConfig, STT_PROVIDERS, LLM_PROVIDERS, TTS_PROVIDERS, REALTIME_PROVIDERS } from "../src/config.ts"
 import { speakable, speechChunks, chat, transcribe, synthesize } from "../src/providers.ts"
 import { PRESETS, findPreset } from "../src/presets.ts"
 import { lastAssistantAfter, latestAssistantText } from "../src/bridge.ts"
@@ -548,6 +548,16 @@ test("applying each preset keeps a valid config", () => {
 test("the qwen realtime preset points at a websocket", () => {
   const preset = findPreset("qwen-realtime")
   assert.ok(preset?.patch.realtime?.url?.startsWith("wss://"))
+})
+
+test("every provider a preset can select is a configured provider", () => {
+  const lists = { STT_PROVIDERS, LLM_PROVIDERS, TTS_PROVIDERS, REALTIME_PROVIDERS }
+  for (const preset of PRESETS) {
+    if (preset.patch.stt?.provider) assert.ok(lists.STT_PROVIDERS.includes(preset.patch.stt.provider))
+    if (preset.patch.llm?.provider) assert.ok(lists.LLM_PROVIDERS.includes(preset.patch.llm.provider))
+    if (preset.patch.tts?.provider) assert.ok(lists.TTS_PROVIDERS.includes(preset.patch.tts.provider))
+    if (preset.patch.realtime?.provider) assert.ok(lists.REALTIME_PROVIDERS.includes(preset.patch.realtime.provider))
+  }
 })
 
 // ---------------------------------------------------------------- bridge

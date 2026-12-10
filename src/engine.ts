@@ -29,6 +29,8 @@ export type EngineDeps = {
   chat: (messages: ChatMessage[], tools: ToolSpec[], deps: ProviderDeps) => Promise<{ text: string; toolCalls: ChatToolCall[] }>
   synthesize: (text: string, deps: ProviderDeps) => Promise<AudioClip>
   play: (clip: AudioClip, deps: ProviderDeps) => Promise<void>
+  /** Optional clip post-processing, e.g. applying output volume. */
+  volume?: (clip: AudioClip) => AudioClip
   /** Delegate an instruction to the real OpenCode session and wait for its answer. */
   askOpencode: (instruction: string, signal: AbortSignal) => Promise<string>
   /** Push text into the real composer instead of sending it. */
@@ -109,6 +111,19 @@ export class VoiceEngine {
     return this.muted
   }
 
+  /** Resume listening after an answer, when auto-listen is on. */
+  finishTurn() {
+    if (this.muted) {
+      this.setState("muted")
+      return
+    }
+    if (this.config.input.mode === "push-to-talk") {
+      this.setState("idle")
+      return
+    }
+    this.setState(this.config.behavior.autoListen ? "listening" : "idle")
+  }
+
   /** Record a user-visible turn and trim history to the configured window. */
   private remember(role: "user" | "assistant", text: string) {
     const turn: Turn = { id: ++this.counter, role, text, at: this.deps.now?.() ?? Date.now() }
@@ -141,6 +156,7 @@ export class VoiceEngine {
       this.deps.log?.(`heard: ${text}`, "debug")
       this.remember("user", text)
       await this.respond(text)
+      this.finishTurn()
     } catch (error) {
       this.report(error)
     }
@@ -159,6 +175,7 @@ export class VoiceEngine {
     this.setState("thinking")
     try {
       await this.respond(clean)
+      this.finishTurn()
     } catch (error) {
       this.report(error)
     }
@@ -238,13 +255,13 @@ export class VoiceEngine {
       for (const chunk of speechChunks(clean, this.config)) {
         const controller = (this.abort = new AbortController())
         const clip = await this.deps.synthesize(chunk, { ...this.deps.providers, signal: controller.signal })
-        await this.deps.play(clip, { ...this.deps.providers, signal: controller.signal })
+        await this.deps.play(this.deps.volume?.(clip) ?? clip, { ...this.deps.providers, signal: controller.signal })
       }
     } catch (error) {
       this.report(error)
       return
     }
-    this.setState(this.muted ? "muted" : "idle")
+    this.finishTurn()
   }
 
   /** Speak text without adding it to the conversation, e.g. a status line. */
@@ -255,7 +272,10 @@ export class VoiceEngine {
       for (const chunk of speechChunks(text, this.config)) {
         const controller = (this.abort = new AbortController())
         const clip = await this.deps.synthesize(chunk, { ...this.deps.providers, signal: controller.signal })
-        await this.deps.play(clip, { ...this.deps.providers, signal: controller.signal })
+        await this.deps.play(this.deps.volume?.(clip) ?? clip, {
+          ...this.deps.providers,
+          signal: controller.signal,
+        })
       }
     } catch (error) {
       this.report(error)

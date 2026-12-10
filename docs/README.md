@@ -28,7 +28,7 @@ Read in this order:
 | `/voice-mute` · `alt+m` | Mute the microphone |
 | `/voice-stop` | Stop speaking |
 | `/voice-stage` | Open the stage without starting a call |
-| `/voice-talk` | Send the current push-to-talk utterance |
+| `/voice-talk` · `alt+space` | Start or send a push-to-talk utterance |
 
 ## One-paragraph summary
 
