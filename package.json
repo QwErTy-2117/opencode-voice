@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "opencode-qwen-voice",
+  "version": "0.1.0",
+  "description": "Talk to OpenCode. A Qwen-Audio-Agent style voice layer for the OpenCode TUI: 32x32 ASCII orb, mute and close-call controls, Groq STT + LLM + TTS by default, and pluggable Qwen / OpenAI / Google / local providers.",
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "opencode-tui",
+    "qwen",
+    "qwen-audio",
+    "qwen-audio-agent",
+    "voice",
+    "voice-agent",
+    "voice-ai",
+    "realtime",
+    "tui",
+    "groq",
+    "whisper",
+    "orpheus",
+    "stt",
+    "tts",
+    "speech-to-text",
+    "text-to-speech"
+  ],
+  "license": "MIT",
+  "author": "Luca Garofolo",
+  "type": "module",
+  "exports": {
+    "./tui": "./src/tui.tsx",
+    "./rpc": "./src/rpc.ts",
+    "./config": "./src/config.ts",
+    "./orb": "./src/orb.ts"
+  },
+  "files": [
+    "src",
+    "docs",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=22.22.2"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm test",
+    "prepack": "npm run check"
+  },
+  "dependencies": {
+    "@opencode/plugin": "^2.4.4"
+  },
+  "peerDependencies": {
+    "@opentui/core": ">=0.8.0",
+    "@opentui/solid": ">=0.8.0",
+    "solid-js": ">=1.9.0"
+  },
+  "devDependencies": {
+    "@opentui/core": "^0.9.17",
+    "@opentui/solid": "^0.9.17",
+    "@types/node": "^24.0.0",
+    "solid-js": "^1.9.17",
+    "typescript": "^5.9.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/QwErTy-2117/opencode-qwen-voice.git"
+  },
+  "bugs": {
+    "url": "https://github.com/QwErTy-2117/opencode-qwen-voice/issues"
+  },
+  "homepage": "https://github.com/QwErTy-2117/opencode-qwen-voice#readme"
+}
