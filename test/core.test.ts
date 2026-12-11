@@ -82,6 +82,24 @@ test("muted and error states are visually distinct from listening", () => {
   assert.notDeepEqual(listening, error)
 })
 
+test("the muted orb is a hollow ring, not a filled sphere", () => {
+  // A standby glyph: the centre stays empty and the outer edge is quieter than
+  // the ring, so it reads as "switched off" rather than "dimmed".
+  const rows = renderOrbFrame({ size: 32, style: "orb", charset: " .#", state: "muted", time: 1.2, level: 0 })
+  const rank = new Map([[" ", 0], [".", 1], ["#", 2]])
+  const at = (row: number, column: number) => rank.get([...rows[row]][column]) ?? 0
+  assert.equal(at(16, 16), 0, "centre is empty")
+  assert.equal(at(1, 16), 0, "top edge is empty")
+  const ring = Math.max(at(16, 9), at(16, 23), at(9, 16), at(23, 16))
+  assert.ok(ring > 0, "the ring is drawn")
+})
+
+test("the muted orb is still a stable frame", () => {
+  // Muting should not animate: two distant times produce the same grid.
+  const base = { size: 32, style: "orb" as const, charset: " .#", state: "muted" as const, level: 0 }
+  assert.deepEqual(renderOrbFrame({ ...base, time: 0.3 }), renderOrbFrame({ ...base, time: 7.9 }))
+})
+
 test("fitOrb never grows and keeps the grid rectangular", () => {
   const rows = renderOrbFrame({ size: 32, style: "orb", charset: " .#", state: "idle", time: 1, level: 0 })
   const small = fitOrb(rows, 16, 16)
