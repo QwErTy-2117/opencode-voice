@@ -1,7 +1,10 @@
 # Documentation
 
-`opencode-voice` adds a voice call to the OpenCode TUI. The orb is a 32×32 grid of ASCII dots,
-the header has mute and close-call controls, and a typed line still reaches the real coding agent.
+`opencode-voice` adds a voice call to the OpenCode TUI. The orb is a 32×32 grid of ASCII dots in a
+compact strip above the prompt, with mute and close controls. Each call belongs to the session it
+was started in:
+
+![opencode-voice in a live call](images/voice-stage.png)
 
 Read in this order:
 

@@ -99,8 +99,11 @@ Pulse name such as `plughw:1,0` or `alsa_input.pci-0000_00_1f.3.analog-stereo`) 
 4. Speak a sentence and stop. Silence ends your turn.
 5. The planner answers out loud. Ask for work and it delegates.
 
-Press `alt+m` to mute. Click `■ close call` (or press `ctrl+v` again) to end the call and get the
-normal typing bar back.
+Press `alt+m` to mute, or click `mute` in the stage. Click `■ close` (or press `ctrl+v` again) to end
+the call; the stage disappears and the prompt is as it was.
+
+The call is bound to the session you started it in. Switch to another tab and back, and the call in
+the tab you left has ended, so two tabs never share a microphone.
 
 ## 5. Understand what was just built
 

@@ -176,10 +176,8 @@ See [The orb](./orb.md).
 | --- | --- | --- | --- |
 | `position` | `composer` \| `panel` | `composer` | Above the prompt, or a fullscreen side panel. |
 | `showTranscript` | boolean | `true` | Show recent turns beside the orb. |
-| `transcriptLines` | number | `3` | How many. |
-| `showHints` | boolean | `true` | Key hints and the provider stack. |
+| `transcriptLines` | number | `2` | How many recent turns to show. `0` hides them. |
 | `showOrb` | boolean | `true` | Hide the orb for a text-only stage. |
-| `showTypedInput` | boolean | `true` | The `›` line that reaches the real agent. |
 
 ## `behavior`
 
@@ -252,7 +250,7 @@ Provider keys keep their vendor names by default: `GROQ_API_KEY`, `OPENAI_API_KE
   "tts": { "provider": "groq", "model": "canopylabs/orpheus-v1-english", "voice": "hannah" },
   "realtime": { "provider": "none" },
   "orb": { "size": 32, "style": "orb", "fps": 30, "palette": ["#14202b", "#2b6f8a", "#e6f7ff"] },
-  "ui": { "position": "composer", "transcriptLines": 4 },
+  "ui": { "position": "composer", "transcriptLines": 2 },
   "behavior": { "historyTurns": 12, "stopOnType": true }
 }
 ```

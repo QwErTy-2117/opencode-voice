@@ -83,6 +83,8 @@ export class Microphone {
   private process?: ChildProcessWithoutNullStreams
   private buffer: Buffer = Buffer.alloc(0)
   private readonly size: number
+  /** Set once `stop()` runs, so late frames from a dying recorder are dropped. */
+  private stopped = false
 
   constructor(
     private readonly config: VoiceConfig,
@@ -97,6 +99,7 @@ export class Microphone {
 
   start() {
     if (this.process) return
+    this.stopped = false
     const recorder = this.config.input.recordCommand ? "custom" : detectRecorder()
     if (!recorder) {
       this.handlers.onError(
@@ -114,7 +117,10 @@ export class Microphone {
     child.stderr.on("data", (chunk: Buffer) => {
       stderr = (stderr + chunk.toString()).slice(-2000)
     })
-    child.stdout.on("data", (chunk: Buffer) => this.consume(chunk))
+    child.stdout.on("data", (chunk: Buffer) => {
+      if (this.stopped) return
+      this.consume(chunk)
+    })
     child.on("error", (error) => {
       this.process = undefined
       this.handlers.onError(error)
@@ -139,6 +145,7 @@ export class Microphone {
   }
 
   stop() {
+    this.stopped = true
     const child = this.process
     this.process = undefined
     this.buffer = Buffer.alloc(0)

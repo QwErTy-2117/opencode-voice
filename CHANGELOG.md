@@ -8,6 +8,28 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The stage is now a single compact row: orb, call state, latest turn, and `mute` / `close`. The
+  header row and the footer (typed `›` line, key hints, provider stack) are gone; typing goes
+  through the normal prompt under the stage.
+- The stage shows itself while a call is open instead of opening as a separate "stage" view.
+- The orb defaults to a smaller draw size above the prompt and keeps its square aspect.
+- The muted orb is now a standby power ring rather than a flat bar across a dimmed orb.
+- Orb settings are edited one field at a time with a live preview, not four prompts in a row.
+
+### Fixed
+
+- A call is bound to the session it started in. Switching tabs used to leave the call running and
+  visible in the other session; it now ends instead.
+- Crash `TypeError: undefined is not an object (evaluating 'vad.push')` when a late microphone frame
+  arrived after capture stopped.
+- Settings: switching provider left the old provider's model name and base URL in place, so
+  requests 404'd. Provider switches now reset model, voice, URL, and key variable.
+- Settings: non-numeric or negative transcript lines, orb size/fps, and base URLs were accepted;
+  they are validated now, with a model picker instead of raw text where a list exists.
+- `/voice` on the home screen now explains that a session is required instead of staying silent.
+
+## [0.1.0] — 2026-12-10
+
 - Renamed the project from `opencode-qwen-voice` to `opencode-voice`. The npm package is now
   `@qwerty-2117/opencode-voice`.
 - Renamed the plugin id from `qwen-voice` to `opencode-voice`, so the keymap command ids are now

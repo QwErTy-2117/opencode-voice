@@ -1,31 +1,17 @@
 # opencode-voice
 
-**Talk to OpenCode.** A voice call for the OpenCode TUI: a 32×32 ASCII orb, mute and close-call
-controls, and a typed line that still reaches the real agent. Speak to a voice planner that
-answers instantly and delegates real work to the coding agent behind your session.
+**Talk to OpenCode.** A voice call for the OpenCode TUI: a 32×32 ASCII orb with mute and close
+controls in a compact strip above the prompt. Speak to a voice planner that answers instantly and
+delegates real work to the coding agent behind your session.
 
 By default the whole pipeline runs on **Groq** — Whisper for speech in, GPT-OSS for the voice
 planner, Orpheus for speech out — but every stage is pluggable, including the providers the
 original [Qwen Audio Agent](https://github.com/QwenAudio/qwen-audio-agent) supports.
 
-```
-            .·∙∙∙∙∙∙∙∙·.
-         .·∙∙∙··....··∙∙∙·.
-        ·∙∙·..·······...·∙∙·
-       ·∙·..·•••∙∙∙∙···...·∙·
-      .∙·..··•••∙••∙∙∙···..·∙.
-      ·∙...··∙∙••••••∙∙··...∙·    listening  ●  you: "what's failing in CI?"
-      ·∙...··∙∙••••••∙∙··...∙·    agent: "Two tests. I'm on it."
-      .∙·..···∙∙∙••∙∙∙···..·∙.
-       ·∙·...···∙∙∙∙···...∙·.
-        ·∙∙·...······...∙∙∙
-         .∙·◦··....··◦∙·.
-            .··◦······◦··.
+![opencode-voice in a live call on the Greeting session](docs/images/voice-stage.png)
 
-  › type to the agent…                              mute   composer   ■ close call
-
-  ctrl+v close call   alt+m mute   /voice-settings settings        groq/groq/groq
-```
+The stage sits above the prompt — orb on the left, call state and the latest turn beside it, `mute`
+and `close` on the right. The prompt below stays completely usable.
 
 ---
 
@@ -75,7 +61,7 @@ Restart OpenCode (or run `/reload`). Then:
 
 | Do this | To |
 | --- | --- |
-| `/voice` or `ctrl+v` | Open the call stage |
+| `/voice` or `ctrl+v` | Start the call in the current session |
 | `/voice-setup` | Guided first run, with presets |
 | `/voice-settings` | Change anything from inside the TUI |
 | `/voice-doctor` | Show providers, keys, orb, and audio devices |
@@ -86,12 +72,15 @@ Restart OpenCode (or run `/reload`). Then:
 
 ## Quick start
 
-1. `/voice` opens the stage above the prompt. The orb shows the call state.
+1. `/voice` (or `ctrl+v`) opens the call in the session you are in. The orb shows the call state.
 2. Speak. Silence ends your turn. The voice planner answers aloud.
 3. Ask for work — "run the tests", "why is the build red", "add a retry to the fetch helper".
    The planner hands it to your session and reads the result back to you.
-4. Type in the `›` line to reach the real agent directly; its answer is spoken too.
-5. `■ close call` ends the call and gives you the normal typing bar back.
+4. To type to the agent, use the normal prompt right below the stage; its answer is spoken too.
+5. `■ close` ends the call and the stage disappears.
+
+A call belongs to one session. If you switch to another tab, the call in the previous session ends
+rather than following you, so two sessions never share a microphone.
 
 The call is **half duplex** on Linux and Windows by default: the microphone pauses while the model
 speaks, so the speaker cannot feed back into the recognizer. Headphones are still recommended.
@@ -102,8 +91,9 @@ speaks, so the speaker cannot feed back into the recognizer. Headphones are stil
   idle, listening, thinking, speaking, muted, connecting, and error. Four styles, configurable
   size, frame rate, and brightness ramp. It merges row pairs for display so it reads round in a
   terminal while all 1024 dots still contribute.
-- **Mute and close call** — in the header as clickable buttons and as keybinds.
-- **Typed input that reaches the real agent** — not the voice model. Its reply is spoken.
+- **Mute and close** — clickable in the stage and as keybinds (`alt+m`). The orb changes to a
+  standby ring when muted.
+- **One call per session** — a call opened in one tab ends when you switch to another.
 - **Delegation with a real answer** — `ask_opencode` sends an instruction and waits for the session
   to finish, then returns the assistant's prose to be spoken. No invented progress.
 - **Realtime mode** — swap STT/LLM/TTS for true speech-to-speech with Qwen Audio Realtime,
@@ -145,7 +135,7 @@ The config file is optional; `/voice-settings` writes everything for you. A proj
   "llm": { "provider": "groq", "model": "openai/gpt-oss-120b" },
   "tts": { "provider": "groq", "model": "canopylabs/orpheus-v1-english", "voice": "troy" },
   "orb": { "size": 32, "style": "orb", "fps": 24 },
-  "ui": { "position": "composer", "transcriptLines": 3 }
+  "ui": { "position": "composer", "transcriptLines": 2 }
 }
 ```
 

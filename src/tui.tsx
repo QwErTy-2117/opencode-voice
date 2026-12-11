@@ -2,8 +2,8 @@
 //
 // Adds a voice call to the OpenCode TUI:
 //   · a 32×32 ASCII orb stage above the composer (or as a fullscreen panel)
-//   · mute and close-call controls
-//   · a typed line that still talks to the real agent
+//   · mute and close controls
+//   · one call per session: switching tabs ends the call in the old session
 //   · /voice, /voice-settings, /voice-setup, /voice-doctor, /voice-preview
 //   · ctrl+v to start the call, alt+m to mute
 //
@@ -11,12 +11,11 @@
 // happens over the normal client the TUI already has, so a remote server works
 // exactly like a local one.
 
-import { createMemo, createSignal, onCleanup, Show } from "solid-js"
+import { createEffect, onCleanup, Show } from "solid-js"
 import { Plugin } from "@opencode/plugin/tui"
 import { createVoiceController } from "./controller.ts"
 import { VoiceStage } from "./stage.tsx"
-import { VoiceStrip } from "./orb-view.tsx"
-import { openOrbEditor, openSettings, openSetup, showPreview } from "./settings.tsx"
+import { openSettings, openSetup, showPreview } from "./settings.tsx"
 import { describeConfig, missingSettings, readConfigFile, configPaths, type VoiceConfig } from "./config.ts"
 import { realtimeHints } from "./realtime.ts"
 import { detectPlayer, detectRecorder } from "./io.ts"
@@ -45,8 +44,6 @@ export default Plugin.define({
       else console.log(line)
     }
 
-    const [stageOpen, setStageOpen] = createSignal(false)
-
     const controller = createVoiceController({
       client: context.client,
       directory,
@@ -68,6 +65,13 @@ export default Plugin.define({
       onEvent: (type, handler) => context.data.on(type, handler as never),
     })
 
+    // One call per session: when the user switches sessions, the call opened in
+    // the previous one ends instead of following them into this one.
+    createEffect(() => {
+      const route = context.ui.router.current()
+      controller.followSession(route.type === "session" ? route.sessionID : undefined)
+    })
+
     const requireSession = () => {
       const route = context.ui.router.current()
       if (route.type === "session") return true
@@ -79,24 +83,21 @@ export default Plugin.define({
       return false
     }
 
+    // The stage shows itself while a call is open, so opening a call is all it takes.
     const openStage = () => {
       if (!requireSession()) return
       if (controller.config.ui.position === "panel") {
         context.ui.panel.open(PANEL_NAME, { presentation: "fullscreen" })
-        return
       }
-      setStageOpen(true)
     }
 
     const toggleCall = async () => {
       if (controller.callActive()) {
         await controller.hangup()
-        setStageOpen(false)
         context.ui.toast.show({ title: "Voice", message: "Call ended.", variant: "info" })
         return
       }
       if (!requireSession()) return
-      openStage()
       const missing = missingSettings(controller.config)
       if (missing.length > 0) {
         const setup = await context.ui.dialog.confirm({
@@ -109,6 +110,7 @@ export default Plugin.define({
         return
       }
       await controller.startCall()
+      openStage()
     }
 
     // ---------------------------------------------------------------- slots
@@ -131,29 +133,21 @@ export default Plugin.define({
     onCleanup(
       context.ui.slot({
         append: "session.composer.top",
-        render: () => (
-          <Show when={controller.config.ui.position === "composer"}>
-            <Show
-              when={stageOpen()}
-              fallback={
-                <Show when={controller.callActive()}>
-                  <VoiceStrip context={context} controller={controller} onOpen={openStage} />
-                </Show>
-              }
-            >
-              <box flexDirection="column" flexShrink={0} paddingTop={1} paddingBottom={1}>
-                <VoiceStage
-                  context={context}
-                  controller={controller}
-                  onClose={() => {
-                    setStageOpen(false)
-                    void controller.hangup()
-                  }}
-                />
-              </box>
+        render: (input) => {
+          // The composer slot publishes the session it belongs to, reactively.
+          // Follow it, so a call opened in another session ends instead of
+          // appearing in this one when the user switches tabs.
+          createEffect(() => controller.followSession(input.sessionID))
+          return (
+            <Show when={controller.callActive() && controller.session() === input.sessionID}>
+              <Show when={controller.config.ui.position === "composer"}>
+                <box flexDirection="column" flexShrink={0} paddingTop={1}>
+                  <VoiceStage context={context} controller={controller} />
+                </box>
+              </Show>
             </Show>
-          </Show>
-        ),
+          )
+        },
       }),
     )
 
@@ -163,15 +157,7 @@ export default Plugin.define({
         render: (panel) => (
           <Show when={panel.name === PANEL_NAME}>
             <box flexDirection="column" flexGrow={1} paddingTop={1}>
-              <VoiceStage
-                context={context}
-                controller={controller}
-                panel
-                onClose={() => {
-                  context.ui.panel.close()
-                  void controller.hangup()
-                }}
-              />
+              <VoiceStage context={context} controller={controller} panel />
             </box>
           </Show>
         ),

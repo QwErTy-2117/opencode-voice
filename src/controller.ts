@@ -52,6 +52,8 @@ export function createVoiceController(input: ControllerInput) {
   const [status, setStatus] = createSignal("")
   const [sources, setSources] = createSignal(initial.sources)
   const [warnings, setWarnings] = createSignal(initial.warnings)
+  /** The session this call belongs to. A call never follows the user across sessions. */
+  const [session, setSession] = createSignal(input.currentSessionID())
 
   let configState = config
   let engine: VoiceEngine | undefined
@@ -110,7 +112,7 @@ export function createVoiceController(input: ControllerInput) {
   }
 
   async function ask(instruction: string, signal: AbortSignal) {
-    const sessionID = input.currentSessionID()
+    const sessionID = session()
     if (!sessionID) throw new Error("No session open. Start a session before calling.")
     setStatus("the agent is working…")
     try {
@@ -226,6 +228,10 @@ export function createVoiceController(input: ControllerInput) {
     }
     vad = new Vad(configState.input.vad)
     ensureMicrophone((frame) => {
+      // The recorder can deliver one last frame after `stopCapture()` clears
+      // `vad`; ignore it instead of crashing on a null VAD.
+      const detector = vad
+      if (!detector) return
       if (muted()) {
         setLevel(0)
         return
@@ -239,23 +245,23 @@ export function createVoiceController(input: ControllerInput) {
         level >= configState.input.vad.threshold * 2.5
       ) {
         stopSpeech()
-        vad!.reset()
+        detector.reset()
       }
       if (configState.input.mode === "push-to-talk") {
         // Push-to-talk captures only between the two presses; `pushToTalk`
         // decides when to start and flush. Still reflect the level for the orb.
-        if (pttActive()) for (const event of vad!.push(frame)) collect(event)
+        if (pttActive()) for (const event of detector.push(frame)) collect(event)
         setLevel(Math.min(1, level * 6))
         return
       }
       // Half duplex: never listen while the model is thinking or speaking.
       if (state() === "thinking" || state() === "speaking") {
-        vad!.reset()
+        detector.reset()
         setLevel(0)
         return
       }
-      for (const event of vad!.push(frame)) collect(event)
-      setLevel(Math.min(1, (vad!.listening ? 1 : 0) * Math.max(0, level * 6)))
+      for (const event of detector.push(frame)) collect(event)
+      setLevel(Math.min(1, (detector.listening ? 1 : 0) * Math.max(0, level * 6)))
     })
     microphone?.start()
     setRecording(true)
@@ -310,6 +316,7 @@ export function createVoiceController(input: ControllerInput) {
 
   async function startCall() {
     if (callActive()) return
+    setSession(input.currentSessionID())
     applyState("connecting")
     setStatus("connecting…")
     setCallActive(true)
@@ -353,10 +360,25 @@ export function createVoiceController(input: ControllerInput) {
     setCallActive(false)
     setStatus("")
     applyState("idle")
+    setSession(input.currentSessionID())
   }
 
   async function hangup() {
     await endCall()
+  }
+
+  /**
+   * Follow the session the TUI is showing. When the user switches tabs, a call
+   * opened in another session must not stay open here: end it and clear the
+   * stage. This is what keeps one call per session.
+   */
+  function followSession(sessionID: string | undefined) {
+    if (!callActive()) {
+      if (session() !== sessionID) setSession(sessionID)
+      return
+    }
+    if (sessionID === session()) return
+    void endCall()
   }
 
   function toggleMute() {
@@ -420,7 +442,7 @@ export function createVoiceController(input: ControllerInput) {
     // Speak assistant replies that the user triggered from the normal prompt
     // while the call is open. The TUI already owns rendering; this only listens.
     unwatch?.()
-    const sessionID = input.currentSessionID()
+    const sessionID = session()
     if (!sessionID) return
     unwatch = input.onEvent("session.text.ended", (event) => {
       if (!callActive()) return
@@ -538,6 +560,8 @@ export function createVoiceController(input: ControllerInput) {
     status,
     sources,
     warnings,
+    /** The session this call is bound to; undefined when idle. */
+    session,
     get config(): VoiceConfig {
       return configState
     },
@@ -549,6 +573,7 @@ export function createVoiceController(input: ControllerInput) {
     startCall,
     endCall,
     hangup,
+    followSession,
     toggleMute,
     pushToTalk,
     /** In push-to-talk mode, toggle capture without needing key-up events. */
@@ -560,7 +585,7 @@ export function createVoiceController(input: ControllerInput) {
     // diagnostics
     describe: () => ({
       state: state(),
-      session: input.currentSessionID(),
+      session: session(),
       directory: input.directory,
       config: configState,
       sources: sources(),

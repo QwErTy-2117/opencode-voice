@@ -6,8 +6,8 @@ bridge** to the real coding agent. The TUI owns the microphone; the OpenCode ser
 ```
 src/
 ├── tui.tsx         TUI entry: slots, commands, keybinds, storage
-├── stage.tsx       The call stage: header, orb, transcript, typed line
-├── orb-view.tsx    Orb animation and the compact strip
+├── stage.tsx       The call stage: orb, call state, transcript, mute/close
+├── orb-view.tsx    Orb animation (state, muted standby ring)
 ├── settings.tsx    /voice-settings, /voice-setup, /voice-doctor dialogs
 ├── controller.ts   Runtime controller: config, capture, call lifecycle
 ├── engine.ts       Conversation state machine (pure, injectable)

@@ -98,6 +98,12 @@ export async function openSettings(context: Plugin.Context, controller: Controll
           category: "Interface",
         },
         {
+          title: `Orb · ${config.ui.showOrb ? "shown" : "hidden"}`,
+          value: "orbvisible",
+          description: "Show the orb, or keep the stage text-only",
+          category: "Interface",
+        },
+        {
           title: `Speak replies · ${config.behavior.speakReplies ? "on" : "off"}`,
           value: "speak",
           description: "Read answers aloud",
@@ -195,12 +201,15 @@ export async function openSettings(context: Plugin.Context, controller: Controll
       case "transcript": {
         const value = await context.ui.dialog.prompt({
           title: "Transcript lines",
-          description: "0 hides the transcript. Try 3.",
+          description: "0 hides the transcript.",
           value: String(config.ui.transcriptLines),
         })
         if (value === undefined) break
-        const lines = Number(value)
-        if (!Number.isFinite(lines)) break
+        const lines = Number(value.trim())
+        if (!Number.isFinite(lines) || lines < 0) {
+          context.ui.toast.show({ title: "Voice settings", message: "Enter 0 or a positive number of lines.", variant: "warning" })
+          break
+        }
         controller.updateConfig({
           ...config,
           ui: { ...config.ui, transcriptLines: lines, showTranscript: lines > 0 },
@@ -209,6 +218,9 @@ export async function openSettings(context: Plugin.Context, controller: Controll
       }
       case "speak":
         controller.updateConfig({ ...config, behavior: { ...config.behavior, speakReplies: !config.behavior.speakReplies } })
+        break
+      case "orbvisible":
+        controller.updateConfig({ ...config, ui: { ...config.ui, showOrb: !config.ui.showOrb } })
         break
       case "delegate":
         controller.updateConfig({ ...config, llm: { ...config.llm, delegate: !config.llm.delegate } })
@@ -327,10 +339,10 @@ async function configureStage(context: Plugin.Context, controller: Controller, s
       current: section.provider,
       options: providerOptions(stage).map((value) => ({ title: value, value })),
     })
-    if (provider === undefined) return
+    if (provider === undefined || provider === section.provider) return
     controller.updateConfig({
       ...config,
-      [stage]: { ...section, provider },
+      [stage]: { ...section, ...providerPatch(stage, provider) },
     } as VoiceConfig)
     return
   }
@@ -348,6 +360,27 @@ async function configureStage(context: Plugin.Context, controller: Controller, s
     controller.updateConfig({ ...config, tts: { ...config.tts, voice } })
     return
   }
+  if (choice === "model") {
+    const models = modelOptions(stage, section.provider)
+    if (models.length === 0) {
+      const typed = await context.ui.dialog.prompt({
+        title: `${stage.toUpperCase()} model`,
+        description: "This provider has no built-in list; type the model id.",
+        value: section.model,
+      })
+      if (typed === undefined || !typed.trim()) return
+      controller.updateConfig({ ...config, [stage]: { ...section, model: typed.trim() } } as VoiceConfig)
+      return
+    }
+    const model = await context.ui.dialog.select<string>({
+      title: `${stage.toUpperCase()} model`,
+      current: section.model,
+      options: models.map((value) => ({ title: value, value })),
+    })
+    if (model === undefined) return
+    controller.updateConfig({ ...config, [stage]: { ...section, model } } as VoiceConfig)
+    return
+  }
   const value = await context.ui.dialog.prompt({
     title: `${stage.toUpperCase()} ${choice}`,
     description:
@@ -359,13 +392,93 @@ async function configureStage(context: Plugin.Context, controller: Controller, s
     value: String((section as unknown as Record<string, unknown>)[choice] ?? ""),
   })
   if (value === undefined) return
-  controller.updateConfig({ ...config, [stage]: { ...section, [choice]: value.trim() } } as VoiceConfig)
+  const trimmed = value.trim()
+  if (choice === "baseUrl" && trimmed && !/^https?:\/\//.test(trimmed)) {
+    context.ui.toast.show({
+      title: `${stage.toUpperCase()} base URL`,
+      message: "A base URL must start with http:// or https://.",
+      variant: "warning",
+    })
+    return
+  }
+  controller.updateConfig({ ...config, [stage]: { ...section, [choice]: trimmed } } as VoiceConfig)
 }
 
 function providerOptions(stage: "stt" | "llm" | "tts") {
   if (stage === "tts") return ["groq", "openai", "dashscope", "openai-compatible", "command"]
   if (stage === "stt") return ["groq", "openai", "dashscope", "openai-compatible", "local"]
   return ["groq", "openai", "dashscope", "openai-compatible"]
+}
+
+/**
+ * A model and key variable a provider legitimately defaults to. Switching
+ * provider would otherwise carry the old provider's model name over and every
+ * request would 404.
+ */
+const PROVIDER_DEFAULTS: Record<string, { model: string; apiKeyEnv: string }> = {
+  groq: { model: "openai/gpt-oss-120b", apiKeyEnv: "GROQ_API_KEY" },
+  openai: { model: "gpt-5-mini", apiKeyEnv: "OPENAI_API_KEY" },
+  dashscope: { model: "qwen3-max", apiKeyEnv: "DASHSCOPE_API_KEY" },
+  "openai-compatible": { model: "", apiKeyEnv: "OPENAI_API_KEY" },
+  local: { model: "whisper-1", apiKeyEnv: "" },
+  command: { model: "", apiKeyEnv: "" },
+}
+
+const STT_PROVIDER_DEFAULTS: Record<string, string> = {
+  groq: "whisper-large-v3-turbo",
+  openai: "whisper-1",
+  dashscope: "qwen3-asr-flash",
+  "openai-compatible": "",
+  local: "whisper-1",
+}
+
+const TTS_PROVIDER_DEFAULTS: Record<string, { model: string; voice: string }> = {
+  groq: { model: "canopylabs/orpheus-v1-english", voice: "troy" },
+  openai: { model: "gpt-4o-mini-tts", voice: "alloy" },
+  dashscope: { model: "qwen-tts", voice: "Cherry" },
+  "openai-compatible": { model: "", voice: "" },
+  command: { model: "", voice: "" },
+}
+
+/** Models a provider can plausibly run, for the model pickers. */
+function modelOptions(stage: "stt" | "llm" | "tts", provider: string) {
+  if (stage === "stt") {
+    if (provider === "groq") return ["whisper-large-v3-turbo", "whisper-large-v3"]
+    if (provider === "openai") return ["whisper-1", "gpt-4o-transcribe", "gpt-4o-mini-transcribe"]
+    if (provider === "dashscope") return ["qwen3-asr-flash"]
+    if (provider === "local") return ["whisper-1"]
+    return []
+  }
+  if (stage === "llm") {
+    if (provider === "groq") return ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+    if (provider === "openai") return ["gpt-5-mini", "gpt-4o-mini"]
+    if (provider === "dashscope") return ["qwen3-max", "qwen-plus"]
+    return []
+  }
+  if (provider === "groq") return ["canopylabs/orpheus-v1-english", "canopylabs/orpheus-arabic-saudi"]
+  if (provider === "openai") return ["gpt-4o-mini-tts", "tts-1"]
+  if (provider === "dashscope") return ["qwen-tts"]
+  return []
+}
+
+/** The model, voice, and key a provider should start from when you switch to it. */
+function providerPatch(
+  stage: "stt" | "llm" | "tts",
+  provider: string,
+): Partial<VoiceConfig["stt"] & VoiceConfig["llm"] & VoiceConfig["tts"]> {
+  const env = PROVIDER_DEFAULTS[provider]
+  const patch: Record<string, string> = {
+    provider,
+    baseUrl: "",
+    model: stage === "stt" ? (STT_PROVIDER_DEFAULTS[provider] ?? "") : (PROVIDER_DEFAULTS[provider]?.model ?? ""),
+  }
+  if (stage === "tts") {
+    const tts = TTS_PROVIDER_DEFAULTS[provider]
+    patch.model = tts?.model ?? ""
+    patch.voice = tts?.voice ?? ""
+  }
+  if (env?.apiKeyEnv) patch.apiKeyEnv = env.apiKeyEnv
+  return patch as Partial<VoiceConfig["stt"] & VoiceConfig["llm"] & VoiceConfig["tts"]>
 }
 
 function voiceOptions(model: string, provider: string) {
@@ -449,47 +562,85 @@ async function configureRealtime(context: Plugin.Context, controller: Controller
 }
 
 /** Live orb editor with a preview that follows every change. */
-export async function openOrbEditor(context: Plugin.Context, controller: Controller) {
-  const config = controller.config
-  const style = await context.ui.dialog.select<string>({
-    title: "Orb style",
-    current: config.orb.style,
-    options: ORB_STYLES.map((value) => ({ title: value, value })),
-  })
-  if (style === undefined) return
-  const size = await context.ui.dialog.prompt({
-    title: "Orb grid size",
-    description: "Square grid. 32 is the default.",
-    value: String(config.orb.size),
-  })
-  if (size === undefined) return
-  const fps = await context.ui.dialog.prompt({
-    title: "Orb frame rate",
-    description: "Animation frames per second. 24 is smooth and cheap.",
-    value: String(config.orb.fps),
-  })
-  if (fps === undefined) return
-  const charset = await context.ui.dialog.prompt({
-    title: "Orb brightness ramp",
-    description: "Characters from dimmest to brightest. Dots only unless you change it.",
-    value: config.orb.charset,
-  })
-  if (charset === undefined) return
-  controller.updateConfig({
-    ...config,
-    orb: {
-      ...config.orb,
-      style: style as VoiceConfig["orb"]["style"],
-      size: Number(size),
-      fps: Number(fps),
-      charset,
-    },
-  })
-  context.ui.toast.show({
-    title: "Voice orb",
-    message: `${controller.config.orb.style} · ${controller.config.orb.size}×${controller.config.orb.size} @ ${controller.config.orb.fps}fps`,
-    variant: "success",
-  })
+/**
+ * Orb settings: change one thing at a time, with a live preview dialog so the
+ * result is visible before you commit to it. Every prompt shows the current
+ * shape in its description, so the numbers are never abstract.
+ */
+async function openOrbEditor(context: Plugin.Context, controller: Controller) {
+  for (;;) {
+    const config = controller.config
+    const choice = await context.ui.dialog.select<string>({
+      title: `Voice orb · ${config.orb.style} ${config.orb.size}×${config.orb.size} @ ${config.orb.fps}fps`,
+      options: [
+        { title: "Style", value: "style", description: config.orb.style },
+        { title: "Grid size", value: "size", description: `${config.orb.size}×${config.orb.size}` },
+        { title: "Frame rate", value: "fps", description: `${config.orb.fps}fps` },
+        { title: "Brightness ramp", value: "charset", description: config.orb.charset },
+        { title: "Preview" , value: "preview", description: "See it animate" },
+        { title: "Back", value: "back" },
+      ],
+    })
+    if (choice === undefined || choice === "back") return
+
+    if (choice === "preview") {
+      showPreview(context, controller)
+      continue
+    }
+    if (choice === "style") {
+      const style = await context.ui.dialog.select<string>({
+        title: "Orb style",
+        current: config.orb.style,
+        options: ORB_STYLES.map((value) => ({ title: value, value })),
+      })
+      if (style === undefined) continue
+      controller.updateConfig({ ...config, orb: { ...config.orb, style: style as VoiceConfig["orb"]["style"] } })
+      continue
+    }
+    if (choice === "size" || choice === "fps") {
+      const isSize = choice === "size"
+      const value = await context.ui.dialog.prompt({
+        title: isSize ? "Orb grid size" : "Orb frame rate",
+        description: isSize
+          ? "Square grid, 8 to 64. 32 is the default; the composer stage draws it smaller."
+          : "Animation frames per second, 1 to 60. 24 is smooth and cheap.",
+        value: String(isSize ? config.orb.size : config.orb.fps),
+      })
+      if (value === undefined) continue
+      const number = Number(value.trim())
+      const min = isSize ? 8 : 1
+      const max = isSize ? 64 : 60
+      if (!Number.isFinite(number) || number < min || number > max) {
+        context.ui.toast.show({
+          title: "Voice orb",
+          message: `Enter a number from ${min} to ${max}.`,
+          variant: "warning",
+        })
+        continue
+      }
+      controller.updateConfig({
+        ...config,
+        orb: { ...config.orb, [isSize ? "size" : "fps"]: Math.round(number) },
+      })
+      continue
+    }
+    // Remaining choice: the brightness ramp.
+    const charset = await context.ui.dialog.prompt({
+      title: "Orb brightness ramp",
+      description: "Characters from dimmest to brightest, e.g. ' .·∙•●'. Dots only unless you change it.",
+      value: config.orb.charset,
+    })
+    if (charset === undefined) continue
+    if ([...charset].length < 2) {
+      context.ui.toast.show({
+        title: "Voice orb",
+        message: "The ramp needs at least two characters, dimmest first.",
+        variant: "warning",
+      })
+      continue
+    }
+    controller.updateConfig({ ...config, orb: { ...config.orb, charset } })
+  }
 }
 
 /** A read-only live preview dialog, used by `/voice-preview`. */
@@ -542,6 +693,7 @@ export async function openSetup(context: Plugin.Context, controller: Controller)
     "player: aplay (alsa-utils), paplay, or ffplay (ffmpeg)",
     "",
     "Then press ctrl+v or run /voice to open the call stage.",
+    "Talk out loud; the stage sits above the prompt and the prompt still works.",
     "",
     "Tip: the config file at ~/.config/opencode/voice.json is optional;",
     "/voice-settings writes every change for you.",

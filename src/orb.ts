@@ -117,9 +117,17 @@ export function renderOrbFrame(input: OrbFrameInput): string[] {
         if (diag) value *= 0.2
       }
       if (state === "muted") {
-        // A flat bar across the orb: muted, not gone.
-        if (Math.abs(ny) < 0.08 && Math.abs(nx) < 0.82) value = Math.max(value, 0.9)
-        else value *= 0.4
+        // Muted is a standby symbol, not a broken orb: an open ring with a
+        // stem where it is cut. Calm, still, and unmistakable at 32×32.
+        const rr = Math.hypot(nx, ny)
+        const angle = Math.atan2(ny, nx)
+        const ring = 1 - smoothstep(0, 0.045, Math.abs(rr - 0.56))
+        let standby = ring * 0.72
+        // Open the ring where the stem enters (the top is -PI/2 in this grid).
+        if (Math.abs(angle + Math.PI / 2) < 0.34) standby = 0
+        // The stem drops from the gap into the ring.
+        if (Math.abs(nx) < 0.055 && ny > -0.78 && ny < -0.34) standby = Math.max(standby, 0.95)
+        value = standby
       }
       if (input.audioReactive && (state === "listening" || state === "speaking")) {
         // Grain that follows the level, but only inside the orb: multiplying by

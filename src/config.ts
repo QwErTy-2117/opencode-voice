@@ -143,10 +143,7 @@ export type VoiceConfig = {
     position: UiPosition
     showTranscript: boolean
     transcriptLines: number
-    showHints: boolean
     showOrb: boolean
-    /** Show the typed utterance box inside the voice stage (separate from the real composer). */
-    showTypedInput: boolean
   }
   behavior: {
     speakReplies: boolean
@@ -254,10 +251,8 @@ export const DEFAULT_CONFIG: VoiceConfig = {
   ui: {
     position: "composer",
     showTranscript: true,
-    transcriptLines: 3,
-    showHints: true,
+    transcriptLines: 2,
     showOrb: true,
-    showTypedInput: true,
   },
   behavior: {
     speakReplies: true,
