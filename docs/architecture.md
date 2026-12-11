@@ -6,12 +6,11 @@ bridge** to the real coding agent. The TUI owns the microphone; the OpenCode ser
 ```
 src/
 ├── tui.tsx         TUI entry: slots, commands, keybinds, storage
-├── stage.tsx       The call stage: orb, call state, transcript, mute/close
-├── orb-view.tsx    Orb animation (state, muted standby ring)
+├── stage.tsx       The call capsule: meter, state, captions, mute/close
 ├── settings.tsx    /voice-settings, /voice-setup, /voice-doctor dialogs
 ├── controller.ts   Runtime controller: config, capture, call lifecycle
 ├── engine.ts       Conversation state machine (pure, injectable)
-├── orb.ts          Orb math (pure)
+├── orb.ts          Orb math for the preview (pure)
 ├── audio.ts        WAV, PCM, RMS, VAD, chunking (pure)
 ├── providers.ts    STT / chat / TTS adapters
 ├── realtime.ts     Speech-to-speech sessions
@@ -84,10 +83,10 @@ Settings set in `/voice-settings` are stored in the plugin's durable store
 
 ## The TUI surface
 
-- **`session.composer.top`** holds either the compact strip or the full stage. The stage replaces the
-  typing bar visually but the real prompt stays mounted beneath it; that is what keeps normal typing
-  available.
-- **`session.panel`** renders the same stage fullscreen when `ui.position` is `panel`, using
+- **`session.composer.top`** holds the thin capsule, only while this session owns the call. The slot
+  publishes its `sessionID`; the plugin follows it, so switching tabs ends the call left behind and
+  the capsule never appears in a session that did not start it.
+- **`session.panel`** renders the same capsule fullscreen when `ui.position` is `panel`, using
   `context.ui.panel.open`.
 - **`prompt.footer.status`** adds `voice <state>` while a call is open.
 - **Keymap layer** registers `ctrl+v`, `alt+m`, `escape`, and the `opencode-voice.*` commands, with
@@ -138,3 +137,4 @@ No network, no audio device, no API key.
 - **New realtime vendor:** implement `RealtimeSession` in `src/realtime.ts` if the envelope is not
   OpenAI-compatible, and add it to `createRealtimeSession`.
 - **New orb style:** add a case in `intensityAt` in `src/orb.ts` and an entry in `ORB_STYLES`.
+- **New meter state:** add a case to `Meter` and `StatusGlyph` in `src/stage.tsx`.

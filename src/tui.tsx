@@ -12,6 +12,7 @@
 // exactly like a local one.
 
 import { createEffect, onCleanup, Show } from "solid-js"
+import { stateLabel } from "./orb.ts"
 import { Plugin } from "@opencode/plugin/tui"
 import { createVoiceController } from "./controller.ts"
 import { VoiceStage } from "./stage.tsx"
@@ -33,7 +34,11 @@ export default Plugin.define({
     const paths = configPaths(process.env, directory)
     const file = readConfigFile(paths.project) ?? readConfigFile(paths.global, (message) => console.warn(message))
 
-    const [settings, updateSettings] = context.storage.store<{ voice: VoiceConfig | null }>("settings", {
+    // IMPORTANT: the durable store persists the *whole* VoiceConfig. Once written,
+    // it shadows the config file for every field (in-TUI settings win), including
+    // `recordCommand`. When a version bump adds fields, a stale snapshot turns them
+    // into their empty defaults. Keep only what the user actually changed.
+    const [settings, updateSettings] = context.storage.store<{ voice: Partial<VoiceConfig> | null }>("settings", {
       initial: { voice: null },
     })
 
@@ -56,7 +61,7 @@ export default Plugin.define({
       },
       storage: {
         get: () => settings.voice ?? undefined,
-        set: (value) => updateSettings((draft) => void (draft.voice = value)),
+        set: (value: Partial<VoiceConfig>) => updateSettings((draft) => void (draft.voice = value)),
         clear: () =>
           updateSettings((draft) => {
             draft.voice = null
@@ -122,8 +127,7 @@ export default Plugin.define({
           <Show when={controller.callActive()}>
             <text fg={context.theme.text.feedback.info.base}>
               {" "}
-              voice {controller.state()}
-              {controller.muted() ? " · muted" : ""}
+              voice {stateLabel(controller.state())}
             </text>
           </Show>
         ),

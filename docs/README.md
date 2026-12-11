@@ -1,8 +1,8 @@
 # Documentation
 
-`opencode-voice` adds a voice call to the OpenCode TUI. The orb is a 32×32 grid of ASCII dots in a
-compact strip above the prompt, with mute and close controls. Each call belongs to the session it
-was started in:
+`opencode-voice` adds a voice call to the OpenCode TUI as a thin capsule above the typing bar: a
+live meter, the call state, up to three captions, mute and close. Each call belongs to the session
+it was started in:
 
 ![opencode-voice in a live call](images/voice-stage.png)
 
@@ -12,7 +12,7 @@ Read in this order:
 2. **[Configuration](./configuration.md)** — every field, every environment variable, precedence.
 3. **[Providers](./providers.md)** — Groq, Qwen, OpenAI, local; models, keys, voices, limits.
 4. **[Realtime mode](./realtime.md)** — speech-to-speech with Qwen Audio, OpenAI, Gemini Live.
-5. **[The orb](./orb.md)** — the grid, the styles, the states, and how to tune it.
+5. **[The meter](./orb.md)** — the capsule, the states, and how to tune it.
 6. **[Architecture](./architecture.md)** — how the pieces fit and why.
 7. **[Troubleshooting](./troubleshooting.md)** — when nothing plays.
 8. **[Contributing](./contributing.md)** — setup, conventions, adding a provider.

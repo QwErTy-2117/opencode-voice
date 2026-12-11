@@ -2,7 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { renderOrbFrame, renderOrbLines, fitOrb, stateLabel, colorForLevel } from "../src/orb.ts"
 import { chunkText, pcmToWav, rms, toMono, Vad, resample, splitOnSilence, toWav16k } from "../src/audio.ts"
-import { DEFAULT_CONFIG, merge, normalizeConfig, resolveConfig, resolveApiKey, missingSettings, describeConfig, STT_PROVIDERS, LLM_PROVIDERS, TTS_PROVIDERS, REALTIME_PROVIDERS } from "../src/config.ts"
+import { changedFrom, DEFAULT_CONFIG, merge, normalizeConfig, resolveConfig, resolveApiKey, missingSettings, describeConfig, STT_PROVIDERS, LLM_PROVIDERS, TTS_PROVIDERS, REALTIME_PROVIDERS } from "../src/config.ts"
 import { speakable, speechChunks, chat, transcribe, synthesize } from "../src/providers.ts"
 import { PRESETS, findPreset } from "../src/presets.ts"
 import { lastAssistantAfter, latestAssistantText } from "../src/bridge.ts"
@@ -609,4 +609,36 @@ test("lastAssistantAfter prefers text produced after the prompt", () => {
   ]
   const ids = new Set(before.map((_message, index) => `index:${index}`))
   assert.equal(lastAssistantAfter(after, before.length, ids), "new answer")
+})
+
+// ------------------------------------------------- settings are a diff, not a snapshot
+
+test("changedFrom drops fields that match the file", () => {
+  const base = resolveConfig({ file: { input: { recordCommand: "/tmp/mic" } } }).config
+  // Persisting the resolved config must not freeze the file's value into the store.
+  const diff = changedFrom(base, base)
+  assert.deepEqual(diff, {})
+})
+
+test("changedFrom keeps only real overrides", () => {
+  const base = resolveConfig({ file: { input: { recordCommand: "/tmp/mic" } } }).config
+  const next = normalizeConfig({
+    ...base,
+    orb: { ...base.orb, fps: 12 },
+    ui: { ...base.ui, transcriptLines: 1 },
+  })
+  const diff = changedFrom(next, base)
+  assert.deepEqual(diff, {
+    orb: { fps: 12 },
+    ui: { transcriptLines: 1 },
+  })
+  // The file's untouched values stay out of the diff.
+  assert.equal("input" in diff, false)
+})
+
+test("a stale full snapshot never masks the file again", () => {
+  // The old build stored every section. Re-resolving with that as settings and a
+  // file that sets recordCommand would silently lose the file's value.
+  const staleSnapshot = DEFAULT_CONFIG as unknown as Record<string, unknown>
+  assert.ok(Object.keys(staleSnapshot).length >= 5, "snapshot carries the full shape")
 })

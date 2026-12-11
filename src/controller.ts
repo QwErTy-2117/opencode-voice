@@ -9,7 +9,7 @@ import { createRealtimeSession, type RealtimeSession } from "./realtime.ts"
 import { chat, speechChunks, speakable, playClip, synthesize, transcribe, type AudioClip, type ProviderDeps } from "./providers.ts"
 import { applyGain } from "./audio.ts"
 import { askOpencode } from "./bridge.ts"
-import { normalizeConfig, resolveConfig, type ConfigLayer, type VoiceConfig } from "./config.ts"
+import { changedFrom, normalizeConfig, resolveConfig, type ConfigLayer, type VoiceConfig } from "./config.ts"
 import type { OpenCodeClient } from "@opencode/client"
 import type { OrbState } from "./orb.ts"
 
@@ -18,8 +18,8 @@ export type ControllerInput = {
   directory: string | undefined
   options: Record<string, unknown>
   storage: {
-    get: () => VoiceConfig | undefined
-    set: (value: VoiceConfig) => Promise<void>
+    get: () => Partial<VoiceConfig> | undefined
+    set: (value: Partial<VoiceConfig>) => Promise<void>
     clear: () => Promise<void>
   }
   configFile: unknown
@@ -36,7 +36,21 @@ export function createVoiceController(input: ControllerInput) {
   const layer: ConfigLayer = {
     file: input.configFile,
     options: input.options,
-    settings: input.storage.get(),
+    settings: (() => {
+      const value = input.storage.get()
+      return value && typeof value === "object" && Object.keys(value).length >= 5 ? undefined : value
+    })(),
+  }
+  // The layers the durable store sits on top of. Settings are persisted as a
+  // diff from these, never as a full snapshot.
+  const baseLayer: ConfigLayer = { file: input.configFile, options: input.options, env: process.env }
+  // A stale full snapshot from an older build would still shadow the file; the
+  // store only ever holds diffs now, and `changedFrom` prunes the rest.
+  const stored = input.storage.get()
+  if (stored && typeof stored === "object" && Object.keys(stored).length >= 5) {
+    // Migrating from the old full-snapshot store: dropping it lets voice.json
+    // and the environment take effect again. Only real overrides are re-saved.
+    void input.storage.clear()
   }
   const initial = resolveConfig(layer)
   for (const warning of initial.warnings) input.log(warning, "warn")
@@ -80,7 +94,10 @@ export function createVoiceController(input: ControllerInput) {
 
   function updateConfig(next: VoiceConfig, persist = true) {
     configState = normalizeConfig(next, (warning) => input.log(warning, "warn"))
-    if (persist) void input.storage.set(configState)
+    if (persist) {
+      const base = resolveConfig(baseLayer).config
+      void input.storage.set(changedFrom(configState, base) as VoiceConfig)
+    }
     setSources(["defaults", "config file", "plugin options", "environment", "in-TUI settings"])
     engine?.stop()
     engine = undefined
@@ -385,6 +402,9 @@ export function createVoiceController(input: ControllerInput) {
     const next = !muted()
     setMuted(next)
     if (!next) vad?.reset()
+    // Leave no stale status behind: muting silences the mic, so "hearing you…"
+    // or "transcribing…" must not keep showing.
+    setStatus("")
     applyState(next ? "muted" : callActive() ? "listening" : "idle")
     return next
   }
@@ -537,7 +557,10 @@ export function createVoiceController(input: ControllerInput) {
     const resolved = resolveConfig({
       file: input.configFile,
       options: input.options,
-      settings: input.storage.get(),
+      settings: (() => {
+      const value = input.storage.get()
+      return value && typeof value === "object" && Object.keys(value).length >= 5 ? undefined : value
+    })(),
     })
     setSources(resolved.sources)
     setWarnings(resolved.warnings)

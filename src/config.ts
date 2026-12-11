@@ -251,7 +251,7 @@ export const DEFAULT_CONFIG: VoiceConfig = {
   ui: {
     position: "composer",
     showTranscript: true,
-    transcriptLines: 2,
+    transcriptLines: 3,
     showOrb: true,
   },
   behavior: {
@@ -420,7 +420,7 @@ export function normalizeConfig(input: VoiceConfig, warn: (message: string) => v
     config.orb.palette = [...DEFAULT_CONFIG.orb.palette]
   }
   config.ui.position = oneOf(UI_POSITIONS, config.ui.position, "composer", "UI position")
-  config.ui.transcriptLines = clamp(config.ui.transcriptLines, 0, 12, 3)
+  config.ui.transcriptLines = clamp(config.ui.transcriptLines, 0, 3, 3)
   config.behavior.historyTurns = clamp(config.behavior.historyTurns, 0, 40, 8)
   if (config.realtime.provider !== "none" && config.realtime.provider !== "custom" && !config.realtime.url) {
     config.realtime.url = DEFAULT_REALTIME_URLS[config.realtime.provider] ?? ""
@@ -504,3 +504,33 @@ export function missingSettings(config: VoiceConfig, env: Record<string, string 
   }
   return missing
 }
+
+/**
+ * The in-TUI store wins over the config file, so persisting a whole resolved
+ * config would freeze every default into the store: a later version's new
+ * fields, or a value the user added to voice.json, would never take effect.
+ * Store only the leaves that differ from the file/options/environment layers.
+ */
+export function changedFrom(next: VoiceConfig, base: VoiceConfig): Partial<VoiceConfig> {
+  const keyOf = (value: unknown) => JSON.stringify(value)
+  const output: Record<string, unknown> = {}
+  for (const [section, value] of Object.entries(next as Record<string, unknown>)) {
+    if (!isPlainObject(value)) {
+      if (keyOf(value) !== keyOf((base as Record<string, unknown>)[section])) output[section] = value
+      continue
+    }
+    const baseSection = (base as Record<string, unknown>)[section]
+    const sectionOut: Record<string, unknown> = {}
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      const reference = isPlainObject(baseSection) ? (baseSection as Record<string, unknown>)[key] : undefined
+      if (keyOf(item) !== keyOf(reference)) sectionOut[key] = item
+    }
+    if (Object.keys(sectionOut).length > 0) output[section] = sectionOut
+  }
+  return output as Partial<VoiceConfig>
+}
+
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+

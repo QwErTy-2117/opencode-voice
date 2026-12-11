@@ -1,8 +1,8 @@
 # opencode-voice
 
-**Talk to OpenCode.** A voice call for the OpenCode TUI: a 32×32 ASCII orb with mute and close
-controls in a compact strip above the prompt. Speak to a voice planner that answers instantly and
-delegates real work to the coding agent behind your session.
+**Talk to OpenCode.** A voice call for the OpenCode TUI, as a thin capsule above the typing bar: a
+live meter, the call state, the last two things said, mute and close. Speak to a voice planner that
+answers instantly and delegates real work to the coding agent behind your session.
 
 By default the whole pipeline runs on **Groq** — Whisper for speech in, GPT-OSS for the voice
 planner, Orpheus for speech out — but every stage is pluggable, including the providers the
@@ -10,8 +10,9 @@ original [Qwen Audio Agent](https://github.com/QwenAudio/qwen-audio-agent) suppo
 
 ![opencode-voice in a live call on the Greeting session](docs/images/voice-stage.png)
 
-The stage sits above the prompt — orb on the left, call state and the latest turn beside it, `mute`
-and `close` on the right. The prompt below stays completely usable.
+The capsule is one row plus up to three captions, styled after [Hex](https://github.com/anomalyco/hex)'s
+capture capsule: meter, state, captions, then `mute` and `close`. The prompt below stays completely
+usable.
 
 ---
 
@@ -64,15 +65,15 @@ Restart OpenCode (or run `/reload`). Then:
 | `/voice` or `ctrl+v` | Start the call in the current session |
 | `/voice-setup` | Guided first run, with presets |
 | `/voice-settings` | Change anything from inside the TUI |
-| `/voice-doctor` | Show providers, keys, orb, and audio devices |
-| `/voice-preview` | Preview the orb in a dialog |
+| `/voice-doctor` | Show providers, keys, meter, and audio devices |
+| `/voice-preview` | Preview the capsule in a dialog |
 | `/voice-presets groq` | Apply a preset by name |
 | `/voice-talk` or `alt+space` | Start or send a push-to-talk utterance |
 | `alt+m` | Mute / unmute the microphone |
 
 ## Quick start
 
-1. `/voice` (or `ctrl+v`) opens the call in the session you are in. The orb shows the call state.
+1. `/voice` (or `ctrl+v`) opens the capsule in the session you are in; the meter and glyph show the call state.
 2. Speak. Silence ends your turn. The voice planner answers aloud.
 3. Ask for work — "run the tests", "why is the build red", "add a retry to the fetch helper".
    The planner hands it to your session and reads the result back to you.
@@ -87,12 +88,13 @@ speaks, so the speaker cannot feed back into the recognizer. Headphones are stil
 
 ## What it does
 
-- **32×32 ASCII orb** — a square grid of dots, animated on the renderer's clock, with states for
-  idle, listening, thinking, speaking, muted, connecting, and error. Four styles, configurable
-  size, frame rate, and brightness ramp. It merges row pairs for display so it reads round in a
-  terminal while all 1024 dots still contribute.
-- **Mute and close** — clickable in the stage and as keybinds (`alt+m`). The orb changes to a
-  standby ring when muted.
+- **A live capsule** — a thin pill above the prompt. A block meter follows the microphone while
+  listening, ripples while the voice planner speaks, and pulses while it thinks. The state glyph
+  and word sit beside it (`● listening`, `◐ thinking`, `◉ speaking`, `◆ muted`).
+- **Captions, not a transcript** — the last three lines of the conversation, and no more. A voice
+  agent shows the shape of the exchange, not a wall of text.
+- **Mute and close** — clickable in the capsule and as keybinds (`alt+m`). The meter flattens and
+  the glyph turns to `◆ muted`.
 - **One call per session** — a call opened in one tab ends when you switch to another.
 - **Delegation with a real answer** — `ask_opencode` sends an instruction and waits for the session
   to finish, then returns the assistant's prose to be spoken. No invented progress.
@@ -134,8 +136,8 @@ The config file is optional; `/voice-settings` writes everything for you. A proj
   "stt": { "provider": "groq", "model": "whisper-large-v3-turbo" },
   "llm": { "provider": "groq", "model": "openai/gpt-oss-120b" },
   "tts": { "provider": "groq", "model": "canopylabs/orpheus-v1-english", "voice": "troy" },
-  "orb": { "size": 32, "style": "orb", "fps": 24 },
-  "ui": { "position": "composer", "transcriptLines": 2 }
+  "orb": { "fps": 24, "audioReactive": true },
+  "ui": { "position": "composer", "transcriptLines": 3 }
 }
 ```
 
@@ -146,7 +148,7 @@ The full reference, environment variables, provider details, and troubleshooting
 - [Configuration reference](./docs/configuration.md)
 - [Providers](./docs/providers.md) — every vendor, model, and key
 - [Realtime mode](./docs/realtime.md)
-- [The orb](./docs/orb.md)
+- [The capsule and meter](./docs/orb.md)
 - [Architecture](./docs/architecture.md)
 - [Troubleshooting](./docs/troubleshooting.md)
 - [Contributing](./docs/contributing.md)
@@ -164,7 +166,7 @@ The full reference, environment variables, provider details, and troubleshooting
 
 ```bash
 npm install
-npm test        # 66 unit tests over the orb, audio, VAD, config, presets, engine
+npm test        # 68 unit tests over the meter, audio, VAD, config, presets, engine
 npm run typecheck
 ```
 

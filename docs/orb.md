@@ -1,7 +1,40 @@
-# The orb
+# The meter
 
-The orb is the call's face. It is a **32×32 grid of ASCII dots** — 1024 characters — drawn from a
-distance field on the renderer's animation clock, with no images and no extra packages.
+The call's face is a **thin capsule** above the typing bar, modelled on
+[Hex](https://github.com/anomalyco/hex)'s capture capsule (`design/capture_capsule.sigil`): one
+pill, a live meter on the left, the call state, up to three captions, then `mute` and `close`.
+
+```
+ ▁▁▁▁▁▁▁▁▁  ●  listening                                       mute  ×
+ you   Hello, the voice pipeline is working.
+ agent Great to hear! Let me know if you need anything.
+```
+
+It is a voice agent, not a transcription app: the lead is what the call is doing, and the captions
+are capped at three lines so the exchange reads at a glance instead of filling the screen.
+
+## The meter
+
+A row of block characters (`▁▂▃▄▅▆▇█`) that reuses the orb's state machine:
+
+| State | Meter | Glyph |
+| --- | --- | --- |
+| `listening` | Follows the microphone level, under a soft envelope. | `●` red |
+| `thinking` | A slow travelling pulse. | `◐` accent |
+| `speaking` | A faster ripple. | `◉` green |
+| `connecting` | A gentle drift. | `◌` muted |
+| `muted` | Flat and quiet. | `◆` amber |
+| `idle` | Rests low. | `○` muted |
+| `error` | Rests low; the glyph and status explain. | `✕` red |
+
+The meter animates on `renderer.onAnimationTick`, the renderer's shared clock, so it stops with the
+renderer. `orb.fps` sets the rate and `orb.audioReactive` turns the microphone response off, leaving
+the state animation alone. `ui.showOrb` hides the meter for a text-only capsule.
+
+## The orb
+
+An orb still exists as a standalone preview (`/voice-preview`, and `orb.ts`): a **32×32 grid of
+ASCII dots** — 1024 characters — drawn from a distance field, with no images and no extra packages.
 
 ```
             .·∙∙∙∙∙∙∙∙·.
@@ -18,18 +51,8 @@ distance field on the renderer's animation clock, with no images and no extra pa
             .··◦······◦··.
 ```
 
-## Why 32×32 and half the lines
-
-The grid is square, as specified: `renderOrbFrame({ size: 32 })` returns 32 strings of 32
-characters.
-
-Terminals are not square. A cell is roughly twice as tall as it is wide, so 32 lines of 32 dots
-would look like a tall ellipse. The view calls `renderOrbLines`, which merges each pair of rows into
-one visible line — 16 lines of 32 dots. Every dot still contributes: the brighter of the two wins.
-The result is a round orb at the grid's full width.
-
-Both functions are pure and tested. If you want the raw grid — for a bitmap renderer, a log, or a
-GIF export — use `renderOrbFrame` directly.
+`renderOrbFrame` returns the 32×32 grid. `renderOrbLines` merges row pairs so the orb reads round in
+a terminal while all 1024 dots still contribute. Every orb state is covered by tests.
 
 ## States
 
@@ -39,7 +62,7 @@ GIF export — use `renderOrbFrame` directly.
 | `listening` | Brighter, radius follows microphone level, grain. |
 | `thinking` | A spark orbits the rim. |
 | `speaking` | Radius pulses with playback level. |
-| `muted` | A flat bar across the orb. |
+| `muted` | A standby power ring: open ring, centre empty. |
 | `connecting` | Radius throbs. |
 | `error` | Diagonal gashes. |
 
@@ -58,40 +81,32 @@ call is actually doing.
 
 ## Tuning
 
-`/voice-settings → Orb` edits style, size, frame rate, and the brightness ramp. Each change is
-applied immediately; the stage picks it up on the next frame.
+`/voice-settings → Meter` edits the frame rate, whether the meter follows the microphone, and
+whether it shows at all. Each change applies immediately; the capsule picks it up on the next frame.
 
 ```json
 {
   "orb": {
-    "size": 32,
     "fps": 30,
-    "style": "orb",
-    "charset": " .·∙•●",
-    "palette": ["#14202b", "#2b6f8a", "#e6f7ff"],
     "audioReactive": true
+  },
+  "ui": {
+    "showOrb": true
   }
 }
 ```
 
-- **`charset`** is a brightness ramp, dimmest to brightest. Dots only by default. Any characters
-  work; the length sets the number of shading steps. For a coarser look, use `" .#"`. For a
-  braille-textured look, try `" ⠁⠿⣿"`.
-- **`palette`** is the matching colour ramp for lines, top to bottom. Two or more entries are needed
-  to override the theme-derived default. Colours follow the theme when the palette is short.
-- **`size`** stays 32 unless you change it; 8 to 64 are accepted.
 - **`fps`** defaults to 24. On a slow terminal, 12 is calmer and cheaper.
-- **`audioReactive`** multiplies shading by microphone level inside the orb, so the orb breathes with
-  your voice instead of scattering dots.
+- **`audioReactive`** makes the meter follow the microphone instead of only the state animation.
+- **`showOrb: false`** hides the meter, leaving a text-only capsule.
+
+The orb preview keeps its own knobs — `size` (8..64), `style`, `charset` (a brightness ramp such as
+`" .#"`), and `palette` (a matching colour ramp, two or more entries to override the theme).
 
 ## Cost
 
-Per frame the orb evaluates `size²` cells with a handful of arithmetic operations each — about a
-thousand cheap calculations at 24 fps. The view only re-renders while the stage is mounted, and
-`/voice-preview` runs a dialog-scoped clock that stops when the dialog closes.
-
-If the terminal is narrower than the grid, `fitOrb` resamples it down without growing it, so the orb
-never overflows the pane.
+Per frame the meter evaluates a handful of bars; the orb preview evaluates `size²` cells. Either way
+it re-renders only while mounted, and on `renderer.onAnimationTick`, which stops with the renderer.
 
 ## Using it elsewhere
 

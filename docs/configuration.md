@@ -161,23 +161,23 @@ model and back. See [Realtime mode](./realtime.md).
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `size` | number | `32` | Square grid; 32×32 dots. 8..64. |
-| `fps` | number | `24` | Animation rate, 1..60. |
-| `style` | `orb` \| `pulse` \| `wave` \| `ring` \| `dots` | `orb` | Field used to draw the dots. |
-| `charset` | string | `" .·∙•●"` | Brightness ramp, dimmest to brightest. |
-| `palette` | string[] | five teals | Hex colours, dimmest to brightest. |
-| `audioReactive` | boolean | `true` | Grain follows microphone level while listening or speaking. |
+| `fps` | number | `24` | Meter animation rate, 1..60. |
+| `audioReactive` | boolean | `true` | The meter follows the microphone while listening. `false` keeps it on the state animation only. |
+| `size` | number | `32` | Kept for the orb preview; the in-call meter is a fixed-height strip. |
+| `style` | `orb` \| `pulse` \| `wave` \| `ring` | `orb` | Kept for the orb preview (`/voice-preview`). |
+| `charset` | string | `" .·∙•●"` | Brightness ramp used by the orb preview. |
+| `palette` | string[] | five teals | Orb preview colours, dimmest to brightest. |
 
-See [The orb](./orb.md).
+See [The meter](./orb.md).
 
 ## `ui`
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `position` | `composer` \| `panel` | `composer` | Above the prompt, or a fullscreen side panel. |
-| `showTranscript` | boolean | `true` | Show recent turns beside the orb. |
-| `transcriptLines` | number | `2` | How many recent turns to show. `0` hides them. |
-| `showOrb` | boolean | `true` | Hide the orb for a text-only stage. |
+| `showTranscript` | boolean | `true` | Show the captions under the meter. |
+| `transcriptLines` | number | `3` | Caption lines in the capsule, 0..3. `0` hides them. |
+| `showOrb` | boolean | `true` | Show the meter; `false` keeps the capsule text-only. |
 
 ## `behavior`
 
@@ -249,8 +249,8 @@ Provider keys keep their vendor names by default: `GROQ_API_KEY`, `OPENAI_API_KE
   },
   "tts": { "provider": "groq", "model": "canopylabs/orpheus-v1-english", "voice": "hannah" },
   "realtime": { "provider": "none" },
-  "orb": { "size": 32, "style": "orb", "fps": 30, "palette": ["#14202b", "#2b6f8a", "#e6f7ff"] },
-  "ui": { "position": "composer", "transcriptLines": 2 },
+  "orb": { "fps": 30, "audioReactive": true },
+  "ui": { "position": "composer", "transcriptLines": 3 },
   "behavior": { "historyTurns": 12, "stopOnType": true }
 }
 ```

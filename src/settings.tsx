@@ -5,7 +5,7 @@ import { PRESETS } from "./presets.ts"
 import { describeConfig, missingSettings, ORB_STYLES, INPUT_MODES, UI_POSITIONS, type VoiceConfig } from "./config.ts"
 import type { Controller } from "./controller.ts"
 import { stateLabel } from "./orb.ts"
-import { OrbView } from "./orb-view.tsx"
+import { VoiceStage } from "./stage.tsx"
 
 type Menu = {
   title: string
@@ -62,9 +62,9 @@ export async function openSettings(context: Plugin.Context, controller: Controll
           category: "Pipeline",
         },
         {
-          title: `Orb · ${config.orb.style} ${config.orb.size}×${config.orb.size} @ ${config.orb.fps}fps`,
+          title: `Meter · ${config.ui.showOrb ? `${config.orb.fps}fps${config.orb.audioReactive ? " · reactive" : ""}` : "hidden"}`,
           value: "orb",
-          description: "Preview and tune the ASCII orb",
+          description: "The live visualiser in the call capsule",
           category: "Interface",
         },
         {
@@ -92,15 +92,9 @@ export async function openSettings(context: Plugin.Context, controller: Controll
           category: "Interface",
         },
         {
-          title: `Transcript · ${config.ui.showTranscript ? `${config.ui.transcriptLines} lines` : "hidden"}`,
+          title: `Captions · ${config.ui.showTranscript ? `${config.ui.transcriptLines} lines` : "hidden"}`,
           value: "transcript",
-          description: "Show recent turns under the orb",
-          category: "Interface",
-        },
-        {
-          title: `Orb · ${config.ui.showOrb ? "shown" : "hidden"}`,
-          value: "orbvisible",
-          description: "Show the orb, or keep the stage text-only",
+          description: "The few spoken lines shown in the capsule (max 3)",
           category: "Interface",
         },
         {
@@ -200,14 +194,14 @@ export async function openSettings(context: Plugin.Context, controller: Controll
         break
       case "transcript": {
         const value = await context.ui.dialog.prompt({
-          title: "Transcript lines",
-          description: "0 hides the transcript.",
+          title: "Caption lines",
+          description: "0 hides the captions. 1 to 3 shows the latest spoken lines.",
           value: String(config.ui.transcriptLines),
         })
         if (value === undefined) break
         const lines = Number(value.trim())
-        if (!Number.isFinite(lines) || lines < 0) {
-          context.ui.toast.show({ title: "Voice settings", message: "Enter 0 or a positive number of lines.", variant: "warning" })
+        if (!Number.isFinite(lines) || lines < 0 || lines > 3) {
+          context.ui.toast.show({ title: "Voice settings", message: "Enter a number from 0 to 3.", variant: "warning" })
           break
         }
         controller.updateConfig({
@@ -218,9 +212,6 @@ export async function openSettings(context: Plugin.Context, controller: Controll
       }
       case "speak":
         controller.updateConfig({ ...config, behavior: { ...config.behavior, speakReplies: !config.behavior.speakReplies } })
-        break
-      case "orbvisible":
-        controller.updateConfig({ ...config, ui: { ...config.ui, showOrb: !config.ui.showOrb } })
         break
       case "delegate":
         controller.updateConfig({ ...config, llm: { ...config.llm, delegate: !config.llm.delegate } })
@@ -571,13 +562,12 @@ async function openOrbEditor(context: Plugin.Context, controller: Controller) {
   for (;;) {
     const config = controller.config
     const choice = await context.ui.dialog.select<string>({
-      title: `Voice orb · ${config.orb.style} ${config.orb.size}×${config.orb.size} @ ${config.orb.fps}fps`,
+      title: `Voice meter · ${config.orb.fps}fps${config.orb.audioReactive ? " · reactive" : ""}`,
       options: [
-        { title: "Style", value: "style", description: config.orb.style },
-        { title: "Grid size", value: "size", description: `${config.orb.size}×${config.orb.size}` },
         { title: "Frame rate", value: "fps", description: `${config.orb.fps}fps` },
-        { title: "Brightness ramp", value: "charset", description: config.orb.charset },
-        { title: "Preview" , value: "preview", description: "See it animate" },
+        { title: `Audio-reactive · ${config.orb.audioReactive ? "on" : "off"}`, value: "reactive", description: "Bars follow the microphone" },
+        { title: `Visibility · ${config.ui.showOrb ? "shown" : "hidden"}`, value: "visible", description: "Show the meter in the capsule" },
+        { title: "Preview", value: "preview", description: "See the capsule animate" },
         { title: "Back", value: "back" },
       ],
     })
@@ -587,59 +577,27 @@ async function openOrbEditor(context: Plugin.Context, controller: Controller) {
       showPreview(context, controller)
       continue
     }
-    if (choice === "style") {
-      const style = await context.ui.dialog.select<string>({
-        title: "Orb style",
-        current: config.orb.style,
-        options: ORB_STYLES.map((value) => ({ title: value, value })),
-      })
-      if (style === undefined) continue
-      controller.updateConfig({ ...config, orb: { ...config.orb, style: style as VoiceConfig["orb"]["style"] } })
+    if (choice === "reactive") {
+      controller.updateConfig({ ...config, orb: { ...config.orb, audioReactive: !config.orb.audioReactive } })
       continue
     }
-    if (choice === "size" || choice === "fps") {
-      const isSize = choice === "size"
-      const value = await context.ui.dialog.prompt({
-        title: isSize ? "Orb grid size" : "Orb frame rate",
-        description: isSize
-          ? "Square grid, 8 to 64. 32 is the default; the composer stage draws it smaller."
-          : "Animation frames per second, 1 to 60. 24 is smooth and cheap.",
-        value: String(isSize ? config.orb.size : config.orb.fps),
-      })
-      if (value === undefined) continue
-      const number = Number(value.trim())
-      const min = isSize ? 8 : 1
-      const max = isSize ? 64 : 60
-      if (!Number.isFinite(number) || number < min || number > max) {
-        context.ui.toast.show({
-          title: "Voice orb",
-          message: `Enter a number from ${min} to ${max}.`,
-          variant: "warning",
-        })
-        continue
-      }
-      controller.updateConfig({
-        ...config,
-        orb: { ...config.orb, [isSize ? "size" : "fps"]: Math.round(number) },
-      })
+    if (choice === "visible") {
+      controller.updateConfig({ ...config, ui: { ...config.ui, showOrb: !config.ui.showOrb } })
       continue
     }
-    // Remaining choice: the brightness ramp.
-    const charset = await context.ui.dialog.prompt({
-      title: "Orb brightness ramp",
-      description: "Characters from dimmest to brightest, e.g. ' .·∙•●'. Dots only unless you change it.",
-      value: config.orb.charset,
+    // The meter's frame rate.
+    const value = await context.ui.dialog.prompt({
+      title: "Meter frame rate",
+      description: "Animation frames per second, 1 to 60. 24 is smooth and cheap.",
+      value: String(config.orb.fps),
     })
-    if (charset === undefined) continue
-    if ([...charset].length < 2) {
-      context.ui.toast.show({
-        title: "Voice orb",
-        message: "The ramp needs at least two characters, dimmest first.",
-        variant: "warning",
-      })
+    if (value === undefined) continue
+    const number = Number(value.trim())
+    if (!Number.isFinite(number) || number < 1 || number > 60) {
+      context.ui.toast.show({ title: "Voice meter", message: "Enter a number from 1 to 60.", variant: "warning" })
       continue
     }
-    controller.updateConfig({ ...config, orb: { ...config.orb, charset } })
+    controller.updateConfig({ ...config, orb: { ...config.orb, fps: Math.round(number) } })
   }
 }
 
@@ -651,10 +609,10 @@ export function showPreview(context: Plugin.Context, controller: Controller) {
         <text fg={context.theme.text.base} attributes={TextAttributes.BOLD}>
           voice · {stateLabel(controller.state())}
         </text>
-        <OrbView context={context} controller={controller} size={controller.config.orb.size} />
+        <text fg={context.theme.text.muted}>the call capsule, as it appears above the prompt</text>
+        <VoiceStage context={context} controller={controller} />
         <text fg={context.theme.text.muted}>
-          {controller.config.orb.style} · {controller.config.orb.size}×{controller.config.orb.size} ·{" "}
-          {controller.config.orb.fps}fps
+          meter from the orb settings · {controller.config.orb.fps}fps
         </text>
         <text fg={context.theme.text.muted}>esc closes</text>
       </box>
