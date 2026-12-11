@@ -123,7 +123,7 @@ The plugin logs to the OpenCode log. To see details while reproducing:
 
 ```bash
 OPENCODE_LOG_LEVEL=DEBUG opencode
-tail -f ~/.local/share/opencode/log/opencode.log | grep qwen-voice
+tail -f ~/.local/share/opencode/log/opencode.log | grep opencode-voice
 ```
 
 Errors include the HTTP status and a slice of the provider's response, which is usually enough to

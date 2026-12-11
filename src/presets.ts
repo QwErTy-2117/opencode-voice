@@ -1,5 +1,5 @@
 // Presets. Each preset is a partial config that can be applied verbatim from
-// `/voice-settings → Presets`, the command line, or `qwen-voice.json`.
+// `/voice-settings → Presets`, the command line, or `voice.json`.
 //
 // The default preset is Groq end to end, which is what the plugin is built
 // around: Whisper for speech in, an open-weight chat model for the voice

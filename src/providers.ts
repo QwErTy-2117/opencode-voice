@@ -258,7 +258,7 @@ export async function synthesize(input: SynthesizeInput, deps: ProviderDeps): Pr
 
 async function synthesizeCommand(input: SynthesizeInput, deps: ProviderDeps): Promise<AudioClip> {
   const { config } = input
-  const directory = await mkdtemp(path.join(tmpdir(), "qwen-voice-tts-"))
+  const directory = await mkdtemp(path.join(tmpdir(), "opencode-voice-tts-"))
   const out = path.join(directory, `speech.${config.tts.format}`)
   const command = config.tts.command
     .replaceAll("{text}", input.text)
@@ -346,7 +346,7 @@ export async function playClip(
   config: VoiceConfig,
   deps: ProviderDeps & { onStarted?: (pid?: number) => void },
 ) {
-  const directory = await mkdtemp(path.join(tmpdir(), "qwen-voice-play-"))
+  const directory = await mkdtemp(path.join(tmpdir(), "opencode-voice-play-"))
   const file = path.join(directory, `speech.${clip.format}`)
   await writeFile(file, clip.data)
   const command =

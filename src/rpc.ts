@@ -1,10 +1,10 @@
 // Typed contract other plugins and clients can import without loading this
-// plugin's implementation (`opencode-qwen-voice/rpc`).
+// plugin's implementation (`opencode-voice/rpc`).
 
 import { Rpc } from "@opencode/plugin/rpc"
 
 export const Voice = Rpc.define({
-  id: "qwen-voice",
+  id: "opencode-voice",
   methods: {
     status: {
       input: { type: "object", additionalProperties: false },

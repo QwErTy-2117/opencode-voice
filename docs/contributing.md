@@ -3,8 +3,8 @@
 ## Setup
 
 ```bash
-git clone https://github.com/QwErTy-2117/opencode-qwen-voice
-cd opencode-qwen-voice
+git clone https://github.com/QwErTy-2117/opencode-voice
+cd opencode-voice
 npm install
 npm test
 npm run typecheck
@@ -13,7 +13,7 @@ npm run typecheck
 Point a local OpenCode at the checkout by using the absolute path in `cli.json`:
 
 ```json
-{ "package": "/absolute/path/to/opencode-qwen-voice", "options": {} }
+{ "package": "/absolute/path/to/opencode-voice", "options": {} }
 ```
 
 The TUI hot-reloads local plugins on save, so `/reload` is rarely needed.

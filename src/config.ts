@@ -1,11 +1,11 @@
-// Configuration for opencode-qwen-voice.
+// Configuration for opencode-voice.
 //
 // Precedence (lowest to highest):
 //   defaults -> config file -> plugin options -> environment -> in-TUI settings
 //
-// The config file lives at `$XDG_CONFIG_HOME/opencode/qwen-voice.json`
-// (usually `~/.config/opencode/qwen-voice.json`). A project can override it with
-// `.opencode/qwen-voice.json`. Plugin options come from the `plugins` entry in
+// The config file lives at `$XDG_CONFIG_HOME/opencode/voice.json`
+// (usually `~/.config/opencode/voice.json`). A project can override it with
+// `.opencode/voice.json`. Plugin options come from the `plugins` entry in
 // `cli.json`. In-TUI settings are stored with the plugin's durable storage and
 // win over everything else so that `/voice-settings` is always authoritative.
 //
@@ -295,8 +295,8 @@ export function merge<T>(base: T, patch: unknown): T {
 export function configPaths(env: NodeJS.ProcessEnv = process.env, cwd = process.cwd()) {
   const configHome = env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config")
   return {
-    global: path.join(configHome, "opencode", "qwen-voice.json"),
-    project: path.join(cwd, ".opencode", "qwen-voice.json"),
+    global: path.join(configHome, "opencode", "voice.json"),
+    project: path.join(cwd, ".opencode", "voice.json"),
   }
 }
 
@@ -317,33 +317,33 @@ function envLayer(env: Record<string, string | undefined>) {
     if (value === undefined || value === "") return
     input[section] = { ...(input[section] as object), [key]: parse(value) }
   }
-  set("input", "mode", "QWEN_VOICE_INPUT_MODE")
-  set("input", "device", "QWEN_VOICE_INPUT_DEVICE")
-  set("output", "device", "QWEN_VOICE_OUTPUT_DEVICE")
-  set("input", "recordCommand", "QWEN_VOICE_RECORD_COMMAND")
-  set("output", "playCommand", "QWEN_VOICE_PLAY_COMMAND")
-  set("stt", "provider", "QWEN_VOICE_STT_PROVIDER")
-  set("stt", "model", "QWEN_VOICE_STT_MODEL")
-  set("stt", "language", "QWEN_VOICE_STT_LANGUAGE")
-  set("stt", "baseUrl", "QWEN_VOICE_STT_URL")
-  set("stt", "apiKey", "QWEN_VOICE_STT_KEY")
-  set("llm", "provider", "QWEN_VOICE_LLM_PROVIDER")
-  set("llm", "model", "QWEN_VOICE_LLM_MODEL")
-  set("llm", "baseUrl", "QWEN_VOICE_LLM_URL")
-  set("llm", "apiKey", "QWEN_VOICE_LLM_KEY")
-  set("tts", "provider", "QWEN_VOICE_TTS_PROVIDER")
-  set("tts", "model", "QWEN_VOICE_TTS_MODEL")
-  set("tts", "voice", "QWEN_VOICE_TTS_VOICE")
-  set("tts", "baseUrl", "QWEN_VOICE_TTS_URL")
-  set("tts", "apiKey", "QWEN_VOICE_TTS_KEY")
-  set("realtime", "provider", "QWEN_VOICE_REALTIME_PROVIDER")
-  set("realtime", "model", "QWEN_VOICE_REALTIME_MODEL")
-  set("realtime", "url", "QWEN_VOICE_REALTIME_URL")
-  set("realtime", "apiKey", "QWEN_VOICE_REALTIME_KEY")
-  set("realtime", "voice", "QWEN_VOICE_REALTIME_VOICE")
-  set("orb", "style", "QWEN_VOICE_ORB_STYLE")
-  set("orb", "size", "QWEN_VOICE_ORB_SIZE", Number)
-  set("orb", "fps", "QWEN_VOICE_ORB_FPS", Number)
+  set("input", "mode", "VOICE_INPUT_MODE")
+  set("input", "device", "VOICE_INPUT_DEVICE")
+  set("output", "device", "VOICE_OUTPUT_DEVICE")
+  set("input", "recordCommand", "VOICE_RECORD_COMMAND")
+  set("output", "playCommand", "VOICE_PLAY_COMMAND")
+  set("stt", "provider", "VOICE_STT_PROVIDER")
+  set("stt", "model", "VOICE_STT_MODEL")
+  set("stt", "language", "VOICE_STT_LANGUAGE")
+  set("stt", "baseUrl", "VOICE_STT_URL")
+  set("stt", "apiKey", "VOICE_STT_KEY")
+  set("llm", "provider", "VOICE_LLM_PROVIDER")
+  set("llm", "model", "VOICE_LLM_MODEL")
+  set("llm", "baseUrl", "VOICE_LLM_URL")
+  set("llm", "apiKey", "VOICE_LLM_KEY")
+  set("tts", "provider", "VOICE_TTS_PROVIDER")
+  set("tts", "model", "VOICE_TTS_MODEL")
+  set("tts", "voice", "VOICE_TTS_VOICE")
+  set("tts", "baseUrl", "VOICE_TTS_URL")
+  set("tts", "apiKey", "VOICE_TTS_KEY")
+  set("realtime", "provider", "VOICE_REALTIME_PROVIDER")
+  set("realtime", "model", "VOICE_REALTIME_MODEL")
+  set("realtime", "url", "VOICE_REALTIME_URL")
+  set("realtime", "apiKey", "VOICE_REALTIME_KEY")
+  set("realtime", "voice", "VOICE_REALTIME_VOICE")
+  set("orb", "style", "VOICE_ORB_STYLE")
+  set("orb", "size", "VOICE_ORB_SIZE", Number)
+  set("orb", "fps", "VOICE_ORB_FPS", Number)
   return input
 }
 

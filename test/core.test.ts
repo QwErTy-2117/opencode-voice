@@ -250,7 +250,7 @@ test("config precedence is file then options then env then settings", () => {
   const resolved = resolveConfig({
     file: { stt: { model: "from-file" }, llm: { model: "file-llm" } },
     options: { stt: { model: "from-options" } },
-    env: { QWEN_VOICE_LLM_MODEL: "from-env" },
+    env: { VOICE_LLM_MODEL: "from-env" },
     settings: { llm: { model: "from-settings" } },
   })
   assert.equal(resolved.config.stt.model, "from-options")
@@ -261,11 +261,11 @@ test("config precedence is file then options then env then settings", () => {
 test("env layer maps every documented variable", () => {
   const resolved = resolveConfig({
     env: {
-      QWEN_VOICE_STT_PROVIDER: "openai",
-      QWEN_VOICE_STT_MODEL: "whisper-1",
-      QWEN_VOICE_TTS_VOICE: "nova",
-      QWEN_VOICE_ORB_SIZE: "24",
-      QWEN_VOICE_INPUT_MODE: "push-to-talk",
+      VOICE_STT_PROVIDER: "openai",
+      VOICE_STT_MODEL: "whisper-1",
+      VOICE_TTS_VOICE: "nova",
+      VOICE_ORB_SIZE: "24",
+      VOICE_INPUT_MODE: "push-to-talk",
     },
   })
   assert.equal(resolved.config.stt.provider, "openai")

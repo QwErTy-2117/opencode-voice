@@ -9,7 +9,7 @@ import { Plugin } from "@opencode/plugin"
 import { Voice } from "./rpc.ts"
 
 export default Plugin.define({
-  id: "qwen-voice",
+  id: "opencode-voice",
   async setup(ctx) {
     const settings = await ctx.storage.get("last-status").catch(() => undefined)
     void settings

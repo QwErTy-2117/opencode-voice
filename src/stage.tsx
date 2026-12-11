@@ -62,7 +62,7 @@ export function VoiceStage(props: {
     target: () => input,
     commands: [
       {
-        id: "qwen-voice.send",
+        id: "opencode-voice.send",
         title: "Voice: send typed message to the agent",
         group: "Voice",
         bind: "return",
@@ -72,7 +72,7 @@ export function VoiceStage(props: {
         },
       },
       {
-        id: "qwen-voice.escape",
+        id: "opencode-voice.escape",
         title: "Voice: leave the typed line",
         group: "Voice",
         bind: "escape",

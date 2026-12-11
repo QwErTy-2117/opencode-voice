@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
-  "name": "opencode-qwen-voice",
+  "name": "@qwerty-2117/opencode-voice",
   "version": "0.1.0",
   "description": "Talk to OpenCode. A Qwen-Audio-Agent style voice layer for the OpenCode TUI: 32x32 ASCII orb, mute and close-call controls, Groq STT + LLM + TTS by default, and pluggable Qwen / OpenAI / Google / local providers.",
   "keywords": [
@@ -65,10 +65,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/QwErTy-2117/opencode-qwen-voice.git"
+    "url": "git+https://github.com/QwErTy-2117/opencode-voice.git"
   },
   "bugs": {
-    "url": "https://github.com/QwErTy-2117/opencode-qwen-voice/issues"
+    "url": "https://github.com/QwErTy-2117/opencode-voice/issues"
   },
-  "homepage": "https://github.com/QwErTy-2117/opencode-qwen-voice#readme"
+  "homepage": "https://github.com/QwErTy-2117/opencode-voice#readme"
 }

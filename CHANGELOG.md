@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Renamed the project from `opencode-qwen-voice` to `opencode-voice`. The npm package is now
+  `@qwerty-2117/opencode-voice`.
+- Renamed the plugin id from `qwen-voice` to `opencode-voice`, so the keymap command ids are now
+  `opencode-voice.*` and the session panel is `opencode-voice.stage`.
+- Renamed the environment variable prefix from `QWEN_VOICE_*` to `VOICE_*`.
+- Renamed the config file from `qwen-voice.json` to `voice.json`
+  (`~/.config/opencode/voice.json` or `<project>/.opencode/voice.json`).
+
+> Upgrading? Move an existing `qwen-voice.json` to `voice.json` and rename any `QWEN_VOICE_*`
+> variables to `VOICE_*`. The Qwen provider and presets (`qwen-dashscope`, `qwen-realtime`) keep
+> their names: they refer to the model vendor, not to this plugin.
+
 ## [0.1.0] — 2026-12-10
 
 First release.
@@ -36,7 +52,7 @@ First release.
   `afplay`, `ffplay` playback; overridable commands.
 - Voice activity detection with preroll, minimum speech, silence window, and utterance cap; TTS
   chunking that respects Orpheus's 200-character limit; markdown-to-speech normalisation.
-- A typed RPC contract (`opencode-qwen-voice/rpc`) and a small server part for status.
+- A typed RPC contract (`opencode-voice/rpc`) and a small server part for status.
 - 66 unit tests over the orb, audio maths, VAD, chunking, configuration, provider wire formats,
   presets, the bridge, and the conversation engine.
 - Per-request timeouts on every provider call (`timeoutMs` in each stage), combined with the call's

@@ -1,4 +1,4 @@
-// opencode-qwen-voice: the `./tui` entry.
+// opencode-voice: the `./tui` entry.
 //
 // Adds a voice call to the OpenCode TUI:
 //   · a 32×32 ASCII orb stage above the composer (or as a fullscreen panel)
@@ -22,10 +22,10 @@ import { realtimeHints } from "./realtime.ts"
 import { detectPlayer, detectRecorder } from "./io.ts"
 import { PRESETS } from "./presets.ts"
 
-const PANEL_NAME = "qwen-voice.stage"
+const PANEL_NAME = "opencode-voice.stage"
 
 export default Plugin.define({
-  id: "qwen-voice",
+  id: "opencode-voice",
   async setup(context) {
     const options = context.options as Record<string, unknown>
     if (options.enabled === false) return
@@ -39,7 +39,7 @@ export default Plugin.define({
     })
 
     const log = (message: string, level: "debug" | "info" | "warn" | "error" = "info") => {
-      const line = `[qwen-voice] ${message}`
+      const line = `[opencode-voice] ${message}`
       if (level === "error") console.error(line)
       else if (level === "warn") console.warn(line)
       else console.log(line)
@@ -185,7 +185,7 @@ export default Plugin.define({
       priority: 20,
       commands: [
         {
-          id: "qwen-voice.toggle",
+          id: "opencode-voice.toggle",
           title: "Voice: start or end call",
           description: "Talk to the agent out loud",
           group: "Voice",
@@ -195,7 +195,7 @@ export default Plugin.define({
           enabled: () => controller.config.enabled,
           run: () => void toggleCall(),
         },        {
-          id: "qwen-voice.mute",
+          id: "opencode-voice.mute",
           title: "Voice: mute or unmute microphone",
           group: "Voice",
           bind: "alt+m",
@@ -212,7 +212,7 @@ export default Plugin.define({
           },
         },
         {
-          id: "qwen-voice.push",
+          id: "opencode-voice.push",
           title: "Voice: push to talk (toggle capture)",
           description: "In push-to-talk mode, start or send the utterance",
           group: "Voice",
@@ -223,7 +223,7 @@ export default Plugin.define({
           run: () => void controller.togglePushToTalk(),
         },
         {
-          id: "qwen-voice.settings",
+          id: "opencode-voice.settings",
           title: "Voice: settings",
           group: "Voice",
           palette: true,
@@ -231,7 +231,7 @@ export default Plugin.define({
           run: () => void openSettings(context, controller),
         },
         {
-          id: "qwen-voice.setup",
+          id: "opencode-voice.setup",
           title: "Voice: guided setup",
           group: "Voice",
           palette: true,
@@ -239,7 +239,7 @@ export default Plugin.define({
           run: () => void openSetup(context, controller),
         },
         {
-          id: "qwen-voice.preview",
+          id: "opencode-voice.preview",
           title: "Voice: preview orb",
           group: "Voice",
           palette: true,
@@ -247,7 +247,7 @@ export default Plugin.define({
           run: () => showPreview(context, controller),
         },
         {
-          id: "qwen-voice.stage",
+          id: "opencode-voice.stage",
           title: "Voice: open stage",
           group: "Voice",
           palette: true,
@@ -255,7 +255,7 @@ export default Plugin.define({
           run: () => openStage(),
         },
         {
-          id: "qwen-voice.doctor",
+          id: "opencode-voice.doctor",
           title: "Voice: doctor",
           description: "Show configuration, keys, and audio devices",
           group: "Voice",
@@ -264,7 +264,7 @@ export default Plugin.define({
           run: () => void runDoctor(context, controller),
         },
         {
-          id: "qwen-voice.presets",
+          id: "opencode-voice.presets",
           title: "Voice: list presets",
           group: "Voice",
           palette: true,
@@ -272,7 +272,7 @@ export default Plugin.define({
           run: (input) => void showPresets(context, controller, input),
         },
         {
-          id: "qwen-voice.model",
+          id: "opencode-voice.model",
           title: "Voice: set the voice model",
           description: "Same model picker as the main prompt applies to the session",
           group: "Voice",
@@ -281,7 +281,7 @@ export default Plugin.define({
           run: (input) => void setVoiceModel(context, controller, input),
         },
         {
-          id: "qwen-voice.stop",
+          id: "opencode-voice.stop",
           title: "Voice: stop speaking",
           group: "Voice",
           bind: "none",
@@ -329,7 +329,7 @@ async function runDoctor(context: Plugin.Context, controller: ReturnType<typeof 
     "",
     "Presets: " + PRESETS.map((preset) => preset.id).join(", "),
     "",
-    "Docs: https://github.com/QwErTy-2117/opencode-qwen-voice",
+    "Docs: https://github.com/QwErTy-2117/opencode-voice",
   ]
   if (controller.warnings().length > 0) lines.push("", "Warnings:", ...controller.warnings())
   await context.ui.dialog.alert({ title: "Voice doctor", message: lines.join("\n") })

@@ -1,4 +1,4 @@
-# opencode-qwen-voice
+# opencode-voice
 
 **Talk to OpenCode.** A voice call for the OpenCode TUI: a 32×32 ASCII orb, mute and close-call
 controls, and a typed line that still reaches the real agent. Speak to a voice planner that
@@ -56,7 +56,7 @@ Edit `~/.config/opencode/cli.json`:
   "$schema": "https://opencode.ai/v2/cli.json",
   "plugins": [
     {
-      "package": "opencode-qwen-voice",
+      "package": "@qwerty-2117/opencode-voice",
       "options": {}
     }
   ]
@@ -69,7 +69,7 @@ export GROQ_API_KEY=...
 ```
 
 > Install from a local checkout instead of npm? Use an absolute path as `package`:
-> `{ "package": "/home/you/opencode-qwen-voice", "options": {} }`.
+> `{ "package": "/home/you/opencode-voice", "options": {} }`.
 
 Restart OpenCode (or run `/reload`). Then:
 
@@ -132,11 +132,11 @@ Presets apply a whole stack at once: `groq`, `groq-whisper-large`, `qwen-dashsco
 Precedence, lowest to highest:
 
 ```
-defaults → ~/.config/opencode/qwen-voice.json → plugin options → environment → /voice-settings
+defaults → ~/.config/opencode/voice.json → plugin options → environment → /voice-settings
 ```
 
 The config file is optional; `/voice-settings` writes everything for you. A project can add
-`.opencode/qwen-voice.json`.
+`.opencode/voice.json`.
 
 ```jsonc
 {

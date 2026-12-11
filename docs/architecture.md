@@ -90,7 +90,7 @@ Settings set in `/voice-settings` are stored in the plugin's durable store
 - **`session.panel`** renders the same stage fullscreen when `ui.position` is `panel`, using
   `context.ui.panel.open`.
 - **`prompt.footer.status`** adds `voice <state>` while a call is open.
-- **Keymap layer** registers `ctrl+v`, `alt+m`, `escape`, and the `qwen-voice.*` commands, with
+- **Keymap layer** registers `ctrl+v`, `alt+m`, `escape`, and the `opencode-voice.*` commands, with
   `/voice`-style slash commands attached.
 
 Commands use `context.keymap.layer`, which is reactive: `enabled` closures read signals, so a command
@@ -113,7 +113,7 @@ The pure helpers `messageText`, `latestAssistantText`, and `lastAssistantAfter` 
 
 The plugin is TUI-first: there is no microphone on the server, so the call cannot run there. The
 server part only registers a typed RPC (`src/rpc.ts`) so other plugins and clients can read status.
-`Plugin.define` gives both parts the id `qwen-voice`.
+`Plugin.define` gives both parts the id `opencode-voice`.
 
 ## Testing
 

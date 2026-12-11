@@ -1,6 +1,6 @@
 # Documentation
 
-`opencode-qwen-voice` adds a voice call to the OpenCode TUI. The orb is a 32×32 grid of ASCII dots,
+`opencode-voice` adds a voice call to the OpenCode TUI. The orb is a 32×32 grid of ASCII dots,
 the header has mute and close-call controls, and a typed line still reaches the real coding agent.
 
 Read in this order:

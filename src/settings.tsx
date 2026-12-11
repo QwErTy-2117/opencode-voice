@@ -527,7 +527,7 @@ export async function openSetup(context: Plugin.Context, controller: Controller)
         : "recorder: arecord (alsa-utils) or ffmpeg"
   const hasGroq = Boolean(process.env.GROQ_API_KEY)
   const lines = [
-    "Welcome to opencode-qwen-voice.",
+    "Welcome to opencode-voice.",
     "",
     "This plugin adds a voice call to the OpenCode TUI. By default it uses Groq:",
     "  · speech to text   whisper-large-v3-turbo",
@@ -543,7 +543,7 @@ export async function openSetup(context: Plugin.Context, controller: Controller)
     "",
     "Then press ctrl+v or run /voice to open the call stage.",
     "",
-    "Tip: the config file at ~/.config/opencode/qwen-voice.json is optional;",
+    "Tip: the config file at ~/.config/opencode/voice.json is optional;",
     "/voice-settings writes every change for you.",
   ].filter((line) => line !== "" || true)
 

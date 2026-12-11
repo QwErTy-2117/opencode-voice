@@ -17,7 +17,7 @@ $EDITOR ~/.config/opencode/cli.json
   "$schema": "https://opencode.ai/v2/cli.json",
   "plugins": [
     {
-      "package": "opencode-qwen-voice",
+      "package": "@qwerty-2117/opencode-voice",
       "options": {}
     }
   ]
@@ -27,7 +27,7 @@ $EDITOR ~/.config/opencode/cli.json
 If you are working from a clone:
 
 ```json
-{ "package": "/absolute/path/to/opencode-qwen-voice", "options": {} }
+{ "package": "/absolute/path/to/opencode-voice", "options": {} }
 ```
 
 Restart OpenCode once. After that, `/reload` is enough for later changes.

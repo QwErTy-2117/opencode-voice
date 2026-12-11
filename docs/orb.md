@@ -96,7 +96,7 @@ never overflows the pane.
 ## Using it elsewhere
 
 ```ts
-import { renderOrbFrame, renderOrbLines, renderOrbAscii } from "opencode-qwen-voice/orb"
+import { renderOrbFrame, renderOrbLines, renderOrbAscii } from "opencode-voice/orb"
 
 const grid = renderOrbFrame({
   size: 32,

@@ -3,7 +3,7 @@
 Every setting can be changed three ways:
 
 1. **In the TUI** with `/voice-settings`. This is the intended path; it writes durable settings.
-2. **A JSON file** at `~/.config/opencode/qwen-voice.json`, or `.opencode/qwen-voice.json` in a
+2. **A JSON file** at `~/.config/opencode/voice.json`, or `.opencode/voice.json` in a
    project.
 3. **Environment variables**, useful for CI and for keeping keys out of files.
 
@@ -13,10 +13,10 @@ Lowest to highest:
 
 ```
 built-in defaults
-  → global config file       $XDG_CONFIG_HOME/opencode/qwen-voice.json
-  → project config file      <project>/.opencode/qwen-voice.json
+  → global config file       $XDG_CONFIG_HOME/opencode/voice.json
+  → project config file      <project>/.opencode/voice.json
   → plugin options           options in cli.json
-  → environment variables    QWEN_VOICE_*
+  → environment variables    VOICE_*
   → in-TUI settings          /voice-settings
 ```
 
@@ -198,33 +198,33 @@ Every variable maps to one field. Empty means "not set".
 
 | Variable | Field |
 | --- | --- |
-| `QWEN_VOICE_INPUT_MODE` | `input.mode` |
-| `QWEN_VOICE_INPUT_DEVICE` | `input.device` |
-| `QWEN_VOICE_OUTPUT_DEVICE` | `output.device` |
-| `QWEN_VOICE_RECORD_COMMAND` | `input.recordCommand` |
-| `QWEN_VOICE_PLAY_COMMAND` | `output.playCommand` |
-| `QWEN_VOICE_STT_PROVIDER` | `stt.provider` |
-| `QWEN_VOICE_STT_MODEL` | `stt.model` |
-| `QWEN_VOICE_STT_LANGUAGE` | `stt.language` |
-| `QWEN_VOICE_STT_URL` | `stt.baseUrl` |
-| `QWEN_VOICE_STT_KEY` | `stt.apiKey` |
-| `QWEN_VOICE_LLM_PROVIDER` | `llm.provider` |
-| `QWEN_VOICE_LLM_MODEL` | `llm.model` |
-| `QWEN_VOICE_LLM_URL` | `llm.baseUrl` |
-| `QWEN_VOICE_LLM_KEY` | `llm.apiKey` |
-| `QWEN_VOICE_TTS_PROVIDER` | `tts.provider` |
-| `QWEN_VOICE_TTS_MODEL` | `tts.model` |
-| `QWEN_VOICE_TTS_VOICE` | `tts.voice` |
-| `QWEN_VOICE_TTS_URL` | `tts.baseUrl` |
-| `QWEN_VOICE_TTS_KEY` | `tts.apiKey` |
-| `QWEN_VOICE_REALTIME_PROVIDER` | `realtime.provider` |
-| `QWEN_VOICE_REALTIME_MODEL` | `realtime.model` |
-| `QWEN_VOICE_REALTIME_URL` | `realtime.url` |
-| `QWEN_VOICE_REALTIME_KEY` | `realtime.apiKey` |
-| `QWEN_VOICE_REALTIME_VOICE` | `realtime.voice` |
-| `QWEN_VOICE_ORB_STYLE` | `orb.style` |
-| `QWEN_VOICE_ORB_SIZE` | `orb.size` |
-| `QWEN_VOICE_ORB_FPS` | `orb.fps` |
+| `VOICE_INPUT_MODE` | `input.mode` |
+| `VOICE_INPUT_DEVICE` | `input.device` |
+| `VOICE_OUTPUT_DEVICE` | `output.device` |
+| `VOICE_RECORD_COMMAND` | `input.recordCommand` |
+| `VOICE_PLAY_COMMAND` | `output.playCommand` |
+| `VOICE_STT_PROVIDER` | `stt.provider` |
+| `VOICE_STT_MODEL` | `stt.model` |
+| `VOICE_STT_LANGUAGE` | `stt.language` |
+| `VOICE_STT_URL` | `stt.baseUrl` |
+| `VOICE_STT_KEY` | `stt.apiKey` |
+| `VOICE_LLM_PROVIDER` | `llm.provider` |
+| `VOICE_LLM_MODEL` | `llm.model` |
+| `VOICE_LLM_URL` | `llm.baseUrl` |
+| `VOICE_LLM_KEY` | `llm.apiKey` |
+| `VOICE_TTS_PROVIDER` | `tts.provider` |
+| `VOICE_TTS_MODEL` | `tts.model` |
+| `VOICE_TTS_VOICE` | `tts.voice` |
+| `VOICE_TTS_URL` | `tts.baseUrl` |
+| `VOICE_TTS_KEY` | `tts.apiKey` |
+| `VOICE_REALTIME_PROVIDER` | `realtime.provider` |
+| `VOICE_REALTIME_MODEL` | `realtime.model` |
+| `VOICE_REALTIME_URL` | `realtime.url` |
+| `VOICE_REALTIME_KEY` | `realtime.apiKey` |
+| `VOICE_REALTIME_VOICE` | `realtime.voice` |
+| `VOICE_ORB_STYLE` | `orb.style` |
+| `VOICE_ORB_SIZE` | `orb.size` |
+| `VOICE_ORB_FPS` | `orb.fps` |
 
 Provider keys keep their vendor names by default: `GROQ_API_KEY`, `OPENAI_API_KEY`,
 `DASHSCOPE_API_KEY`, `GOOGLE_API_KEY`.
