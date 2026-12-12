@@ -1,5 +1,6 @@
 // Audio primitives shared by the TUI and the tests: WAV packing, PCM framing,
-// RMS, and a pure voice-activity state machine. No I/O here on purpose.
+// RMS, gain and resampling. No I/O here on purpose. Voice activity detection
+// lives in `vad.ts`, which adds the Silero backend on top of these helpers.
 
 export const FRAME_MS = 20
 
@@ -96,126 +97,7 @@ export function resample(pcm: Buffer, from: number, to: number) {
   return out
 }
 
-export type VadConfig = {
-  threshold: number
-  silenceMs: number
-  minSpeechMs: number
-  maxUtteranceMs: number
-  prerollMs: number
-}
 
-export type VadEvent =
-  | { type: "speech-start" }
-  | { type: "speech-end"; pcm: Buffer; durationMs: number }
-  | { type: "discarded"; reason: "too-short" | "capped"; durationMs: number }
-
-/**
- * Push-to-segment voice activity detector. Feed fixed 20 ms frames; it returns
- * the events that frame caused. Preroll is kept so the first syllable survives.
- */
-export class Vad {
-  private readonly config: VadConfig
-  private readonly preroll: Buffer[] = []
-  private readonly prerollMax: number
-  private chunks: Buffer[] = []
-  private speechFrames = 0
-  private silenceFrames = 0
-  private active = false
-
-  constructor(config: VadConfig, frameMs = FRAME_MS) {
-    this.config = config
-    this.prerollMax = Math.max(0, Math.ceil(config.prerollMs / frameMs))
-  }
-
-  get listening() {
-    return this.active
-  }
-
-  reset() {
-    this.preroll.length = 0
-    this.chunks = []
-    this.speechFrames = 0
-    this.silenceFrames = 0
-    this.active = false
-  }
-
-  push(frame: Buffer, frameMs = FRAME_MS): VadEvent[] {
-    const level = rms(frame)
-    const events: VadEvent[] = []
-    const speech = level >= this.config.threshold
-
-    if (!this.active) {
-      if (!speech) {
-        this.preroll.push(frame)
-        if (this.preroll.length > this.prerollMax) this.preroll.shift()
-        return events
-      }
-      this.active = true
-      this.speechFrames = 1
-      this.silenceFrames = 0
-      this.chunks = [...this.preroll, frame]
-      this.preroll.length = 0
-      events.push({ type: "speech-start" })
-      return events
-    }
-
-    this.chunks.push(frame)
-    if (speech) {
-      this.speechFrames++
-      this.silenceFrames = 0
-    } else {
-      this.silenceFrames++
-    }
-
-    const durationMs = (this.chunks.length * frameMs)
-    const speechMs = this.speechFrames * frameMs
-    const silenceMs = this.silenceFrames * frameMs
-    const pcm = Buffer.concat(this.chunks)
-
-    if (silenceMs >= this.config.silenceMs) {
-      this.active = false
-      this.chunks = []
-      this.speechFrames = 0
-      this.silenceFrames = 0
-      if (speechMs < this.config.minSpeechMs) events.push({ type: "discarded", reason: "too-short", durationMs })
-      else events.push({ type: "speech-end", pcm, durationMs })
-      return events
-    }
-    if (durationMs >= this.config.maxUtteranceMs) {
-      this.active = false
-      this.chunks = []
-      this.speechFrames = 0
-      this.silenceFrames = 0
-      events.push({ type: "speech-end", pcm, durationMs })
-    }
-    return events
-  }
-
-  /** Flush whatever is buffered, e.g. when the call exits. */
-  flush(frameMs = FRAME_MS): VadEvent[] {
-    if (!this.active) return []
-    const pcm = Buffer.concat(this.chunks)
-    const durationMs = this.chunks.length * frameMs
-    const speechMs = this.speechFrames * frameMs
-    this.reset()
-    if (speechMs < this.config.minSpeechMs) return [{ type: "discarded", reason: "too-short", durationMs }]
-    return [{ type: "speech-end", pcm, durationMs }]
-  }
-}
-
-/** Split PCM16LE on silence so recognisers get one utterance per request. */
-export function splitOnSilence(pcm: Buffer, sampleRate: number, config: VadConfig) {
-  const size = frameBytes(sampleRate, 1)
-  const vad = new Vad(config)
-  const segments: Buffer[] = []
-  for (let offset = 0; offset + size <= pcm.length; offset += size) {
-    for (const event of vad.push(pcm.subarray(offset, offset + size))) {
-      if (event.type === "speech-end") segments.push(event.pcm)
-    }
-  }
-  for (const event of vad.flush()) if (event.type === "speech-end") segments.push(event.pcm)
-  return segments
-}
 
 /**
  * Split text into chunks a TTS model accepts, preferring sentence ends, then

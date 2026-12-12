@@ -3,7 +3,7 @@
 
 import { createSignal, type Accessor } from "solid-js"
 import { Microphone, playerCommand } from "./io.ts"
-import { Vad } from "./audio.ts"
+import { SileroVad, detectSilero, SILERO_FRAME_SAMPLES, SILERO_SAMPLE_RATE, Vad, type VadEvent } from "./vad.ts"
 import { VoiceEngine, type Turn } from "./engine.ts"
 import { createRealtimeSession, type RealtimeSession } from "./realtime.ts"
 import { chat, speechChunks, speakable, playClip, synthesize, transcribe, type AudioClip, type ProviderDeps } from "./providers.ts"
@@ -74,6 +74,7 @@ export function createVoiceController(input: ControllerInput) {
   let microphone: Microphone | undefined
   let vad: Vad | undefined
   let realtime: RealtimeSession | undefined
+  let silero: SileroVad | undefined
   let assistantBuffer = ""
   let realtimeUserBuffer = ""
   let realtimeAssistantBuffer = ""
@@ -243,7 +244,17 @@ export function createVoiceController(input: ControllerInput) {
       setRecording(true)
       return
     }
+    const backend = resolveVadBackend()
     vad = new Vad(configState.input.vad)
+
+    if (backend.kind === "silero") {
+      silero = backend.session
+      ensureSileroCapture(backend.session)
+      microphone?.start()
+      setRecording(true)
+      return
+    }
+
     ensureMicrophone((frame) => {
       // The recorder can deliver one last frame after `stopCapture()` clears
       // `vad`; ignore it instead of crashing on a null VAD.
@@ -267,7 +278,7 @@ export function createVoiceController(input: ControllerInput) {
       if (configState.input.mode === "push-to-talk") {
         // Push-to-talk captures only between the two presses; `pushToTalk`
         // decides when to start and flush. Still reflect the level for the orb.
-        if (pttActive()) for (const event of detector.push(frame)) collect(event)
+        if (pttActive()) for (const event of detector.push(frame, level >= configState.input.vad.threshold)) collect(event)
         setLevel(Math.min(1, level * 6))
         return
       }
@@ -277,14 +288,114 @@ export function createVoiceController(input: ControllerInput) {
         setLevel(0)
         return
       }
-      for (const event of detector.push(frame)) collect(event)
+      for (const event of detector.push(frame, level >= configState.input.vad.threshold)) collect(event)
       setLevel(Math.min(1, (detector.listening ? 1 : 0) * Math.max(0, level * 6)))
     })
     microphone?.start()
     setRecording(true)
   }
 
-  function collect(event: import("./audio.ts").VadEvent) {
+  /** Choose the VAD backend once per call: Silero when usable, otherwise the RMS gate. */
+  function resolveVadBackend(): { kind: "silero"; session: SileroVad } | { kind: "rms"; reason?: string } {
+    if (configState.input.vad.backend === "rms") return { kind: "rms" }
+    const status = detectSilero()
+    if (!status.ok) {
+      input.log(`silero unavailable, using the RMS gate: ${status.reason}`, "warn")
+      return { kind: "rms", reason: status.reason }
+    }
+    const session = new SileroVad(status.script, status.python)
+    if (!session.running) {
+      input.log(`silero sidecar failed to start, using the RMS gate: ${session.reason}`, "warn")
+      return { kind: "rms", reason: session.reason }
+    }
+    return { kind: "silero", session }
+  }
+
+  /**
+   * Silero capture. The recorder emits 20 ms frames, but the model wants 64 ms
+   * chunks, so frames are grouped into exactly the chunk that gets scored and
+   * the same chunk is what the segmentation state machine sees. Scores resolve
+   * in order, one at a time, so a chunk is never classified by a neighbour's
+   * probability (which used to clip the first word off an utterance).
+   */
+  function ensureSileroCapture(session: SileroVad) {
+    const bytes = SILERO_FRAME_SAMPLES * 2
+    const chunkMs = (SILERO_FRAME_SAMPLES / SILERO_SAMPLE_RATE) * 1000
+    let pending: Buffer[] = []
+    let pendingBytes = 0
+    let queued: Buffer[] = []
+    let busy = false
+
+    const drain = () => {
+      if (busy) return
+      const next = queued.shift()
+      if (!next) return
+      busy = true
+      session
+        .score(next)
+        .then((probability) => {
+          const detector = vad
+          if (!detector || muted()) return
+          const isSpeech = probability >= configState.input.vad.probability
+          for (const event of detector.push(next, isSpeech, chunkMs)) collect(event)
+          setLevel(Math.min(1, detector.listening ? 1 : 0))
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          busy = false
+          drain()
+        })
+    }
+
+    ensureMicrophone((frame) => {
+      const detector = vad
+      if (!detector) return
+      if (muted()) {
+        setLevel(0)
+        pending = []
+        pendingBytes = 0
+        queued = []
+        return
+      }
+      const level = measure(frame)
+      // Barge-in still uses the cheap RMS gate: it needs to be immediate, and
+      // talking over playback is a louder signal than Silero needs to resolve.
+      if (
+        configState.output.bargeIn &&
+        state() === "speaking" &&
+        level >= configState.input.vad.threshold * 2.5
+      ) {
+        stopSpeech()
+        detector.reset()
+        queued = []
+      }
+      const halfDuplex = state() === "thinking" || state() === "speaking"
+      if (halfDuplex) {
+        detector.reset()
+        pending = []
+        pendingBytes = 0
+        queued = []
+        setLevel(0)
+        return
+      }
+      if (configState.input.mode === "push-to-talk" && !pttActive()) {
+        setLevel(Math.min(1, level * 6))
+        return
+      }
+
+      if (detector.listening) setLevel(Math.min(1, level * 6))
+      pending.push(frame)
+      pendingBytes += frame.length
+      if (pendingBytes < bytes) return
+      const joined = Buffer.concat(pending)
+      queued.push(joined.subarray(0, bytes))
+      pending = [joined.subarray(bytes)]
+      pendingBytes = joined.length - bytes
+      drain()
+    })
+  }
+
+  function collect(event: VadEvent) {
     if (event.type === "speech-start") {
       applyState("listening")
       setStatus("hearing you…")
@@ -324,6 +435,8 @@ export function createVoiceController(input: ControllerInput) {
   function stopCapture() {
     microphone?.stop()
     microphone = undefined
+    silero?.close()
+    silero = undefined
     vad = undefined
     setRecording(false)
     setLevel(0)

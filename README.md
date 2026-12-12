@@ -159,25 +159,31 @@ The full reference, environment variables, provider details, and troubleshooting
 - Node.js 22.22.2 or newer.
 - A recorder: `arecord` (alsa-utils), `parec`, `sox`, or `ffmpeg`.
 - A player: `aplay`, `paplay`, `pw-play`, `afplay`, or `ffplay`.
+- **Silero VAD** on by default: `python3` with `numpy` and `onnxruntime`. Without them the plugin
+  falls back to a plain RMS gate, which is louder-noise sensitive; set `input.vad.backend` to `rms`
+  to choose that on purpose.
 
-`/voice-doctor` checks all of this for you.
+`/voice-doctor` checks all of this and says which detector is in use.
 
 ## Development
 
 ```bash
 npm install
-npm test        # 68 unit tests over the meter, audio, VAD, config, presets, engine
+npm test        # 75 unit tests over the meter, audio, VAD, config, presets, engine
 npm run typecheck
 ```
 
 The code is deliberately split so that everything except the terminal I/O is testable without a
-microphone, a network, or a key: `orb.ts`, `audio.ts`, `providers.ts`, `engine.ts`, `config.ts`,
-`presets.ts`, `bridge.ts`. See [Architecture](./docs/architecture.md).
+microphone, a network, or a key: `orb.ts`, `audio.ts`, `vad.ts`, `providers.ts`, `engine.ts`,
+`config.ts`, `presets.ts`, `bridge.ts`. See [Architecture](./docs/architecture.md).
 
 ## Credits
 
 - Architecture and provider model inspired by
   [QwenAudio/qwen-audio-agent](https://github.com/QwenAudio/qwen-audio-agent) (Apache-2.0).
+- Voice activity detection by [Silero VAD](https://github.com/snakers4/silero-vad) (MIT), run via
+  onnxruntime.
+- The capsule follows [Hex](https://github.com/anomalyco/hex)'s capture-capsule design (MIT).
 - Speech and language models by [Groq](https://groq.com), [Alibaba Qwen](https://qwen.ai),
   [OpenAI](https://openai.com), and [Google](https://ai.google.dev).
 - Built for [OpenCode](https://opencode.ai).

@@ -20,6 +20,7 @@ import { openSettings, openSetup, showPreview } from "./settings.tsx"
 import { describeConfig, missingSettings, readConfigFile, configPaths, type VoiceConfig } from "./config.ts"
 import { realtimeHints } from "./realtime.ts"
 import { detectPlayer, detectRecorder } from "./io.ts"
+import { detectSilero } from "./vad.ts"
 import { PRESETS } from "./presets.ts"
 
 const PANEL_NAME = "opencode-voice.stage"
@@ -305,6 +306,7 @@ async function runDoctor(context: Plugin.Context, controller: ReturnType<typeof 
   const recorder = detectRecorder()
   const player = detectPlayer()
   const config = controller.config
+  const silero = config.input.vad.backend === "silero" ? detectSilero() : undefined
   const lines = [
     describeConfig(config),
     "",
@@ -313,6 +315,13 @@ async function runDoctor(context: Plugin.Context, controller: ReturnType<typeof 
     "",
     `recorder       ${recorder ?? "not found"}  (input.recordCommand ${config.input.recordCommand ? "set" : "unset"})`,
     `player         ${player ?? "not found"}  (output.playCommand ${config.output.playCommand ? "set" : "unset"})`,
+    `vad            ${config.input.vad.backend}${
+      config.input.vad.backend === "silero"
+        ? silero?.ok
+          ? " · ready"
+          : ` · falling back to RMS (${silero?.reason ?? "unavailable"})`
+        : ` · threshold ${config.input.vad.threshold}`
+    }`,
     `platform       ${process.platform}`,
     "",
     realtimeHints(config),

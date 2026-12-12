@@ -11,7 +11,8 @@ src/
 ├── controller.ts   Runtime controller: config, capture, call lifecycle
 ├── engine.ts       Conversation state machine (pure, injectable)
 ├── orb.ts          Orb math for the preview (pure)
-├── audio.ts        WAV, PCM, RMS, VAD, chunking (pure)
+├── vad.ts          Voice activity: Silero sidecar + RMS gate, shared segmenter
+├── audio.ts        WAV, PCM, RMS, resampling (pure)
 ├── providers.ts    STT / chat / TTS adapters
 ├── realtime.ts     Speech-to-speech sessions
 ├── bridge.ts       Session prompt + wait + answer extraction
@@ -19,12 +20,18 @@ src/
 ├── presets.ts      Ready-made provider stacks
 ├── rpc.ts          Typed contract for other plugins
 └── index.ts        Server part: exposes the contract
+
+scripts/
+└── silero_vad.py   Silero VAD sidecar (onnxruntime, length-prefixed stdin/stdout)
+
+models/
+└── silero_vad.onnx Silero v5 weights, 16 kHz
 ```
 
 ## Data flow
 
 ```text
-Microphone ──PCM16LE 20 ms frames──▶ Vad
+Microphone ──PCM16LE 20 ms frames──▶ Vad (silero | rms)
                                       │ speech-end
                                       ▼
                          transcribe(pcm)  ──▶  text
@@ -125,7 +132,7 @@ npm run typecheck # tsc --noEmit
 
 | File | Covers |
 | --- | --- |
-| `test/core.test.ts` | orb geometry and states, WAV/RMS/resample, VAD, chunking, config precedence and validation, provider wire formats, speakable text, presets, bridge extraction |
+| `test/core.test.ts` | orb geometry and states, WAV/RMS/resample, the VAD segmenter with both backends, chunking, config precedence and validation, provider wire formats, speakable text, presets, bridge extraction |
 | `test/engine.test.ts` | utterance lifecycle, tool delegation, direct mode, mute, auto-listen, history bounds, chunking, error surfacing |
 
 No network, no audio device, no API key.

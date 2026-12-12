@@ -5,6 +5,7 @@ import { PRESETS } from "./presets.ts"
 import { describeConfig, missingSettings, ORB_STYLES, INPUT_MODES, UI_POSITIONS, type VoiceConfig } from "./config.ts"
 import type { Controller } from "./controller.ts"
 import { stateLabel } from "./orb.ts"
+import { detectSilero } from "./vad.ts"
 import { VoiceStage } from "./stage.tsx"
 
 type Menu = {
@@ -71,6 +72,12 @@ export async function openSettings(context: Plugin.Context, controller: Controll
           title: `Input · ${config.input.mode}`,
           value: "input",
           description: "vad listens continuously; push-to-talk sends on release",
+          category: "Interface",
+        },
+        {
+          title: `Voice detection · ${config.input.vad.backend}`,
+          value: "vad",
+          description: "Silero neural VAD, or a plain RMS gate",
           category: "Interface",
         },
         {
@@ -172,6 +179,9 @@ export async function openSettings(context: Plugin.Context, controller: Controll
           (value) => controller.updateConfig({ ...config, input: { ...config.input, mode: value as VoiceConfig["input"]["mode"] } }),
         )
         break
+      case "vad":
+        await openVadSettings(context, controller)
+        break
       case "mic":
         await editText(context, controller, "Microphone device", config.input.device, "empty = system default", (value) =>
           controller.updateConfig({ ...config, input: { ...config.input, device: value } }),
@@ -252,6 +262,57 @@ export async function openSettings(context: Plugin.Context, controller: Controll
       }
     }
   }
+}
+
+async function openVadSettings(context: Plugin.Context, controller: Controller) {
+  const config = controller.config
+  const choice = await context.ui.dialog.select<string>({
+    title: `Voice detection · ${config.input.vad.backend}`,
+    options: [
+      {
+        title: "Silero (recommended)",
+        value: "silero",
+        description: "Neural VAD. Separates speech from noise, fans and keyboard clicks.",
+      },
+      {
+        title: "RMS gate",
+        value: "rms",
+        description: "Plain energy threshold. No Python needed; fails in a noisy room.",
+      },
+    ],
+  })
+  if (choice === undefined) return
+  if (choice === "silero") {
+    const status = detectSilero()
+    if (!status.ok) {
+      const useAnyway = await context.ui.dialog.confirm({
+        title: "Silero is not ready",
+        message: `${status.reason}\n\nThe RMS gate will be used until it is fixed. Keep Silero selected?`,
+        label: { confirm: "Keep Silero", cancel: "Use RMS" },
+      })
+      if (!useAnyway) {
+        controller.updateConfig({ ...config, input: { ...config.input, vad: { ...config.input.vad, backend: "rms" } } })
+        return
+      }
+    }
+    controller.updateConfig({ ...config, input: { ...config.input, vad: { ...config.input.vad, backend: "silero" } } })
+    return
+  }
+  const threshold = await context.ui.dialog.prompt({
+    title: "RMS threshold",
+    description: "0..1. Raise it in a noisy room. This also gates barge-in.",
+    value: String(config.input.vad.threshold),
+  })
+  if (threshold === undefined) return
+  const value = Number(threshold.trim())
+  if (!Number.isFinite(value) || value < 0 || value > 1) {
+    context.ui.toast.show({ title: "Voice detection", message: "Enter a number from 0 to 1.", variant: "warning" })
+    return
+  }
+  controller.updateConfig({
+    ...config,
+    input: { ...config.input, vad: { ...config.input.vad, backend: "rms", threshold: value } },
+  })
 }
 
 async function toggleSelection(

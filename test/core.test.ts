@@ -1,7 +1,8 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { renderOrbFrame, renderOrbLines, fitOrb, stateLabel, colorForLevel } from "../src/orb.ts"
-import { chunkText, pcmToWav, rms, toMono, Vad, resample, splitOnSilence, toWav16k } from "../src/audio.ts"
+import { chunkText, pcmToWav, rms, toMono, resample, toWav16k } from "../src/audio.ts"
+import { Vad, splitOnSilence, SILERO_FRAME_SAMPLES, SILERO_SAMPLE_RATE, type VadConfig } from "../src/vad.ts"
 import { changedFrom, DEFAULT_CONFIG, merge, normalizeConfig, resolveConfig, resolveApiKey, missingSettings, describeConfig, STT_PROVIDERS, LLM_PROVIDERS, TTS_PROVIDERS, REALTIME_PROVIDERS } from "../src/config.ts"
 import { speakable, speechChunks, chat, transcribe, synthesize } from "../src/providers.ts"
 import { PRESETS, findPreset } from "../src/presets.ts"
@@ -174,16 +175,18 @@ test("toWav16k always yields a 16 kHz mono wav", () => {
   assert.equal(wav.readUInt16LE(22), 1)
 })
 
-const vadConfig = { threshold: 0.01, silenceMs: 100, minSpeechMs: 40, maxUtteranceMs: 5000, prerollMs: 20 }
+const vadConfig: VadConfig = { threshold: 0.01, probability: 0.5, silenceMs: 100, minSpeechMs: 40, maxUtteranceMs: 5000, prerollMs: 20 }
+const loud = rms(tone(16000, 20, 0.6)) >= vadConfig.threshold
+const quiet = rms(Buffer.alloc(640)) >= vadConfig.threshold
 
 test("vad emits speech-start then speech-end around an utterance", () => {
   const vad = new Vad(vadConfig)
   const silence = Buffer.alloc(640)
   const speech = tone(16000, 20, 0.6)
   const events: string[] = []
-  for (let index = 0; index < 3; index++) for (const event of vad.push(silence)) events.push(event.type)
-  for (let index = 0; index < 5; index++) for (const event of vad.push(speech)) events.push(event.type)
-  for (let index = 0; index < 10; index++) for (const event of vad.push(silence)) events.push(event.type)
+  for (let index = 0; index < 3; index++) for (let index = 0; index < 3; index++) for (const event of vad.push(silence, quiet)) events.push(event.type)
+  for (let index = 0; index < 5; index++) for (const event of vad.push(speech, loud)) events.push(event.type)
+  for (let index = 0; index < 10; index++) for (const event of vad.push(silence, quiet)) events.push(event.type)
   assert.equal(events.filter((event) => event === "speech-start").length, 1)
   assert.equal(events.filter((event) => event === "speech-end").length, 1)
 })
@@ -191,22 +194,22 @@ test("vad emits speech-start then speech-end around an utterance", () => {
 test("vad discards bursts shorter than minSpeechMs", () => {
   const vad = new Vad({ ...vadConfig, minSpeechMs: 200 })
   const events: string[] = []
-  for (const event of vad.push(tone(16000, 20, 0.6))) events.push(event.type)
-  for (let index = 0; index < 10; index++) for (const event of vad.push(Buffer.alloc(640))) events.push(event.type)
+  for (const event of vad.push(tone(16000, 20, 0.6), loud)) events.push(event.type)
+  for (let index = 0; index < 10; index++) for (const event of vad.push(Buffer.alloc(640), quiet)) events.push(event.type)
   assert.ok(events.includes("discarded"))
   assert.ok(!events.includes("speech-end"))
 })
 
 test("vad keeps preroll so the first syllable survives", () => {
   const vad = new Vad({ ...vadConfig, prerollMs: 100 })
-  for (let index = 0; index < 5; index++) vad.push(Buffer.alloc(640))
+  for (let index = 0; index < 5; index++) vad.push(Buffer.alloc(640), quiet)
   let captured: Buffer | undefined
   // One preroll frame plus four speech frames clears minSpeechMs.
   for (let index = 0; index < 4; index++) {
-    for (const event of vad.push(tone(16000, 20, 0.6))) void event
+    for (const event of vad.push(tone(16000, 20, 0.6), loud)) void event
   }
   for (let index = 0; index < 10; index++) {
-    for (const event of vad.push(Buffer.alloc(640))) {
+    for (const event of vad.push(Buffer.alloc(640), quiet)) {
       if (event.type === "speech-end") captured = event.pcm
     }
   }
@@ -217,7 +220,7 @@ test("vad caps very long utterances", () => {
   const vad = new Vad({ ...vadConfig, maxUtteranceMs: 100 })
   const events: string[] = []
   const speech = tone(16000, 20, 0.6)
-  for (let index = 0; index < 10; index++) for (const event of vad.push(speech)) events.push(event.type)
+  for (let index = 0; index < 10; index++) for (const event of vad.push(speech, loud)) events.push(event.type)
   assert.ok(events.includes("speech-end"))
 })
 
@@ -641,4 +644,46 @@ test("a stale full snapshot never masks the file again", () => {
   // file that sets recordCommand would silently lose the file's value.
   const staleSnapshot = DEFAULT_CONFIG as unknown as Record<string, unknown>
   assert.ok(Object.keys(staleSnapshot).length >= 5, "snapshot carries the full shape")
+})
+
+// ------------------------------------------------------------------ silero vad
+
+test("silero frames match the model's 64 ms window at 16 kHz", () => {
+  // Silero v5 reads 1024 samples per inference at 16 kHz. A different frame size
+  // silently degrades probabilities instead of failing, so pin it.
+  assert.equal(SILERO_SAMPLE_RATE, 16000)
+  assert.equal(SILERO_FRAME_SAMPLES, 1024)
+  assert.equal((SILERO_FRAME_SAMPLES / SILERO_SAMPLE_RATE) * 1000, 64)
+})
+
+test("the segmenter takes speech decisions from the backend, not the level", () => {
+  // With Silero, a loud frame can be non-speech (a door) and a quiet frame can be
+  // speech (a distant voice). The state machine must trust the flag it is given.
+  // A helper keeps TypeScript from narrowing the array to never[] after the
+  // first empty assertion.
+  const collect = (detector: Vad, frame: Buffer, isSpeech: boolean) => {
+    for (const event of detector.push(frame, isSpeech)) events.push(event.type)
+  }
+  const vad = new Vad(vadConfig)
+  const events: string[] = []
+  const loud = tone(16000, 20, 0.9)
+  for (let index = 0; index < 4; index++) collect(vad, loud, false)
+  assert.deepEqual(events, [], "loud audio is not speech when the backend says so")
+  collect(vad, Buffer.alloc(640), true)
+  assert.deepEqual(events, ["speech-start"], "quiet audio is speech when the backend says so")
+})
+
+test("silero default is on, and rms stays available", () => {
+  assert.equal(DEFAULT_CONFIG.input.vad.backend, "silero")
+  assert.equal(normalizeConfig({ ...DEFAULT_CONFIG, input: { ...DEFAULT_CONFIG.input, vad: { ...DEFAULT_CONFIG.input.vad, backend: "rms" } } }).input.vad.backend, "rms")
+})
+
+test("an unknown vad backend falls back to silero with a warning", () => {
+  const warnings: string[] = []
+  const config = normalizeConfig(
+    { ...DEFAULT_CONFIG, input: { ...DEFAULT_CONFIG.input, vad: { ...DEFAULT_CONFIG.input.vad, backend: "nope" as never } } },
+    (message) => warnings.push(message),
+  )
+  assert.equal(config.input.vad.backend, "silero")
+  assert.ok(warnings.some((warning) => warning.includes("VAD backend")))
 })

@@ -43,11 +43,28 @@ because of one bad field.
 | `sampleRate` | number | `16000` | Capture rate. 16 kHz is what speech recognisers expect. |
 | `channels` | number | `1` | Capture channels. Stereo is downmixed for STT. |
 | `recordCommand` | string | `""` | Full override. Placeholders `{out}` `{rate}` `{channels}` `{device}`. |
-| `vad.threshold` | number | `0.018` | RMS gate, 0..1. Raise it in a noisy room. |
+| `vad.backend` | `silero` \| `rms` | `silero` | Neural VAD, or a plain energy gate. See below. |
+| `vad.probability` | number | `0.5` | Silero speech probability, 0..1, at which a 64 ms chunk counts as speech. |
+| `vad.threshold` | number | `0.018` | RMS gate, 0..1. Used by the `rms` backend and to barge in. |
 | `vad.silenceMs` | number | `800` | Silence that ends an utterance. |
 | `vad.minSpeechMs` | number | `250` | Bursts shorter than this are discarded. |
 | `vad.maxUtteranceMs` | number | `30000` | Hard cap; sends what was captured. |
 | `vad.prerollMs` | number | `300` | Audio kept before speech starts, so the first syllable survives. |
+
+### Voice detection
+
+`vad.backend` chooses how audio is split into utterances:
+
+- **`silero`** (default) runs the [Silero VAD](https://github.com/snakers4/silero-vad) v5 neural
+  network on 64 ms chunks. It is what keeps a fan, a keyboard, or a noisy room from being mistaken
+  for speech, and it detects a quiet voice that an energy gate would miss. The plugin runs it in a
+  small Python sidecar (`scripts/silero_vad.py`) with the bundled `models/silero_vad.onnx`; it needs
+  `python3` with `numpy` and `onnxruntime`.
+- **`rms`** is a plain energy gate over 20 ms frames: zero dependencies, but it reacts to any loud
+  noise and ignores quiet speech.
+
+If Silero cannot start (no Python, no onnxruntime, missing model), the plugin logs the reason and
+falls back to the RMS gate rather than going deaf. `/voice-doctor` says which one is in use and why.
 
 `recordCommand` replaces the auto-detected recorder entirely. Give it a command that writes raw
 PCM16LE to stdout, or to `{out}`:
@@ -197,6 +214,7 @@ Every variable maps to one field. Empty means "not set".
 | Variable | Field |
 | --- | --- |
 | `VOICE_INPUT_MODE` | `input.mode` |
+| `VOICE_VAD_BACKEND` | `input.vad.backend` |
 | `VOICE_INPUT_DEVICE` | `input.device` |
 | `VOICE_OUTPUT_DEVICE` | `output.device` |
 | `VOICE_RECORD_COMMAND` | `input.recordCommand` |
@@ -237,7 +255,7 @@ Provider keys keep their vendor names by default: `GROQ_API_KEY`, `OPENAI_API_KE
     "mode": "vad",
     "device": "plughw:1,0",
     "sampleRate": 16000,
-    "vad": { "threshold": 0.022, "silenceMs": 900 }
+    "vad": { "backend": "silero", "probability": 0.5, "silenceMs": 900 }
   },
   "output": { "device": "", "bargeIn": true },
   "stt": { "provider": "groq", "model": "whisper-large-v3", "language": "en" },

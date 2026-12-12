@@ -23,6 +23,7 @@ export const TTS_PROVIDERS = ["groq", "openai", "dashscope", "openai-compatible"
 export const REALTIME_PROVIDERS = ["none", "openai", "dashscope", "google", "custom"] as const
 export const INPUT_MODES = ["vad", "push-to-talk"] as const
 export const CALL_MODES = ["agent", "direct"] as const
+export const VAD_BACKENDS = ["silero", "rms"] as const
 export const ORB_STYLES = ["orb", "pulse", "wave", "ring"] as const
 export const UI_POSITIONS = ["composer", "panel"] as const
 
@@ -32,6 +33,7 @@ export type TtsProvider = (typeof TTS_PROVIDERS)[number]
 export type RealtimeProvider = (typeof REALTIME_PROVIDERS)[number]
 export type InputMode = (typeof INPUT_MODES)[number]
 export type CallMode = (typeof CALL_MODES)[number]
+export type VadBackend = (typeof VAD_BACKENDS)[number]
 export type OrbStyle = (typeof ORB_STYLES)[number]
 export type UiPosition = (typeof UI_POSITIONS)[number]
 
@@ -47,8 +49,12 @@ export type VoiceConfig = {
     sampleRate: number
     channels: number
     vad: {
-      /** RMS gate in 0..1. Higher means the room has to be louder before we listen. */
+      /** `silero` = neural VAD (default). `rms` = plain energy gate, no Python needed. */
+      backend: VadBackend
+      /** RMS gate in 0..1, used by the `rms` backend and for barge-in. */
       threshold: number
+      /** Speech probability in 0..1 at which Silero counts a chunk as speech. */
+      probability: number
       /** Silence (ms) that ends an utterance once speech started. */
       silenceMs: number
       /** Ignore bursts shorter than this. */
@@ -177,7 +183,9 @@ export const DEFAULT_CONFIG: VoiceConfig = {
     sampleRate: 16000,
     channels: 1,
     vad: {
+      backend: "silero",
       threshold: 0.018,
+      probability: 0.5,
       silenceMs: 800,
       minSpeechMs: 250,
       maxUtteranceMs: 30000,
@@ -313,6 +321,7 @@ function envLayer(env: Record<string, string | undefined>) {
     input[section] = { ...(input[section] as object), [key]: parse(value) }
   }
   set("input", "mode", "VOICE_INPUT_MODE")
+  set("input", "vad", "VOICE_VAD_BACKEND", (value) => ({ backend: value }))
   set("input", "device", "VOICE_INPUT_DEVICE")
   set("output", "device", "VOICE_OUTPUT_DEVICE")
   set("input", "recordCommand", "VOICE_RECORD_COMMAND")
@@ -393,7 +402,9 @@ export function normalizeConfig(input: VoiceConfig, warn: (message: string) => v
   config.input.mode = oneOf(INPUT_MODES, config.input.mode, "vad", "input mode")
   config.input.sampleRate = clamp(config.input.sampleRate, 8000, 48000, 16000)
   config.input.channels = clamp(config.input.channels, 1, 2, 1)
+  config.input.vad.backend = oneOf(VAD_BACKENDS, config.input.vad.backend, "silero", "VAD backend")
   config.input.vad.threshold = clamp(config.input.vad.threshold, 0.0005, 0.5, 0.018)
+  config.input.vad.probability = clamp(config.input.vad.probability, 0.05, 0.95, 0.5)
   config.input.vad.silenceMs = clamp(config.input.vad.silenceMs, 100, 10000, 800)
   config.input.vad.minSpeechMs = clamp(config.input.vad.minSpeechMs, 50, 10000, 250)
   config.input.vad.maxUtteranceMs = clamp(config.input.vad.maxUtteranceMs, 1000, 300000, 30000)
@@ -474,6 +485,7 @@ export function describeConfig(config: VoiceConfig, env: Record<string, string |
   return [
     `mode            ${config.mode}`,
     `input           ${config.input.mode} · ${config.input.sampleRate} Hz · device ${config.input.device || "default"}`,
+    `vad             ${config.input.vad.backend}${config.input.vad.backend === "silero" ? ` · p>=${config.input.vad.probability}` : ` · threshold ${config.input.vad.threshold}`}`,
     `stt             ${config.stt.provider} / ${config.stt.model} · ${key(config.stt)}`,
     `llm             ${config.llm.provider} / ${config.llm.model} · ${key(config.llm)}`,
     `tts             ${config.tts.provider} / ${config.tts.model} / ${config.tts.voice} · ${key(config.tts)}`,

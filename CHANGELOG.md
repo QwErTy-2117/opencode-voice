@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Silero VAD** for voice activity detection, on by default. The plugin ships the v5 ONNX weights
+  (`models/silero_vad.onnx`) and scores 64 ms chunks in a small Python sidecar
+  (`scripts/silero_vad.py`) over a length-prefixed stdio protocol, about 0.3 ms per chunk. It tells a
+  quiet voice apart from a fan, a keyboard, or a noisy room, which the old RMS gate could not.
+- `input.vad.backend` (`silero` | `rms`) and `input.vad.probability`, plus `/voice-settings →
+  Voice detection` and a `/voice-doctor` line that says which detector is in use and why. If Silero
+  cannot start, the plugin logs the reason and falls back to the RMS gate instead of going deaf.
+
 ### Changed
 
 - The call UI is now a **thin capsule above the typing bar**, styled after

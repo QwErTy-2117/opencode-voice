@@ -52,9 +52,12 @@ The recorder started and died. Common causes:
 
 The orb reacting means frames arrive; a transcription that returns empty is different.
 
-- Raise `input.vad.threshold` if the room hums: the VAD may think there is constant speech and never
-  end a turn.
-- Lower it if quiet speech is missed.
+- Check which detector is running: `/voice-doctor` prints `silero · ready`, or the reason it fell
+  back to `rms`. If it fell back, Silero needs `python3` with `numpy` and `onnxruntime`.
+- On Silero, lower `input.vad.probability` if quiet speech is missed (default `0.5`), raise it if the
+  room keeps triggering turns. It should rarely need touching: that is the point of the model.
+- On the `rms` backend, raise `input.vad.threshold` if the room hums and a turn never ends, lower it
+  if quiet speech is missed.
 - Shorten `input.vad.silenceMs` for faster turns, lengthen it if you pause mid-sentence.
 - Set `stt.language` to your language; auto-detection on short clips is unreliable.
 
