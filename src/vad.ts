@@ -15,7 +15,7 @@
 // "is this chunk speech?", the timing, preroll, and utterance assembly stay the
 // same whichever one is used.
 
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process"
+import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process"
 import { existsSync } from "node:fs"
 import path from "node:path"
 import os from "node:os"
@@ -103,6 +103,13 @@ export function detectSilero(): SileroStatus {
   }
   const python = which("python3") ?? which("python")
   if (!python) return { ok: false, reason: "python3 not found on PATH" }
+  // The interpreter existing is not enough: the model needs numpy and
+  // onnxruntime. Probe them up front so the doctor and the tests can tell
+  // "Silero is ready" from "python is installed but bare".
+  const probe = spawnSync(python, ["-c", "import numpy, onnxruntime"], { stdio: "ignore", timeout: 20000 })
+  if (probe.error || probe.status !== 0) {
+    return { ok: false, reason: "python3 lacks numpy/onnxruntime" }
+  }
   return { ok: true, script, model, python }
 }
 
