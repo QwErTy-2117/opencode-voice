@@ -78,19 +78,28 @@ Restart OpenCode (or run `/reload`). Then:
 3. Ask for work — "run the tests", "why is the build red", "add a retry to the fetch helper".
    The planner hands it to your session and reads the result back to you.
 4. To type to the agent, use the normal prompt right below the stage; its answer is spoken too.
+   The call re-reads the session after you type, so it knows what you just asked.
 5. `■ close` ends the call and the stage disappears.
 
 A call belongs to one session. If you switch to another tab, the call in the previous session ends
 rather than following you, so two sessions never share a microphone.
+
+When a call opens in a session that already has history, the planner is briefed on it first: the
+session title, the recent requests you typed, what the coding agent answered, and the files it
+touched. "Fix that too" works on the first sentence, not only after a few turns.
 
 The call is **half duplex** on Linux and Windows by default: the microphone pauses while the model
 speaks, so the speaker cannot feed back into the recognizer. Headphones are still recommended.
 
 ## What it does
 
-- **A live capsule** — a thin pill above the prompt. A block meter follows the microphone while
-  listening, ripples while the voice planner speaks, and pulses while it thinks. The state glyph
-  and word sit beside it (`● listening`, `◐ thinking`, `◉ speaking`, `◆ muted`).
+- **A live capsule** — a thin pill above the prompt. A block meter draws the microphone's real
+  spectrum, band by band, so it moves with your voice instead of hovering at one height. It ripples
+  while the voice planner speaks. The state glyph and word sit beside it (`● listening`,
+  `◐ thinking`, `◉ speaking`, `◆ muted`).
+- **You can talk while it works** — when the planner hands a task to the coding agent, the call
+  keeps listening. Say "actually, make it slower" mid-run; nothing locks until the answer. Only the
+  agent's own speech is muted out of the mic, so it cannot hear itself.
 - **Captions, not a transcript** — the last three lines of the conversation, and no more. A voice
   agent shows the shape of the exchange, not a wall of text.
 - **Mute and close** — clickable in the capsule and as keybinds (`alt+m`). The meter flattens and
@@ -98,6 +107,8 @@ speaks, so the speaker cannot feed back into the recognizer. Headphones are stil
 - **One call per session** — a call opened in one tab ends when you switch to another.
 - **Delegation with a real answer** — `ask_opencode` sends an instruction and waits for the session
   to finish, then returns the assistant's prose to be spoken. No invented progress.
+- **Session awareness** — a call that starts in an existing session is briefed from its history, so
+  it knows what the project is and what you were just doing.
 - **Realtime mode** — swap STT/LLM/TTS for true speech-to-speech with Qwen Audio Realtime,
   OpenAI Realtime, or Gemini Live.
 - **Everything configurable from the TUI** — `/voice-settings` persists durable settings and

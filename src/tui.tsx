@@ -291,6 +291,15 @@ export default Plugin.define({
     })
     onCleanup(stopComposer)
 
+    // Chatting in the normal prompt changes what the session is about, so a call
+    // that is open re-reads it, and the next call starts from the fresh history.
+    const refreshAfterPrompt = context.data.on("session.text.ended", (event) => {
+      if (controller.callActive() && controller.session() === event.data.sessionID) {
+        void controller.refreshBriefing()
+      }
+    })
+    onCleanup(refreshAfterPrompt)
+
     context.ui.toast.show({
       title: "Voice ready",
       message: "ctrl+v starts a call · /voice-settings to configure",

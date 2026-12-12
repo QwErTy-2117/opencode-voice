@@ -14,6 +14,7 @@ import { speechChunks } from "./providers.ts"
 import type { ChatMessage, ChatToolCall, AudioClip, ProviderDeps, ToolSpec } from "./providers.ts"
 import type { OrbState } from "./orb.ts"
 import type { VoiceConfig } from "./config.ts"
+import { briefingPrompt, type SessionBriefing } from "./bridge.ts"
 
 export type Turn = {
   id: number
@@ -33,9 +34,16 @@ export type EngineDeps = {
   volume?: (clip: AudioClip) => AudioClip
   /** Delegate an instruction to the real OpenCode session and wait for its answer. */
   askOpencode: (instruction: string, signal: AbortSignal) => Promise<string>
+  /**
+   * What the session is about, read from its history. Re-read on each turn so a
+   * call picks up anything the user typed in the normal prompt.
+   */
+  briefing?: () => SessionBriefing | undefined
   /** Push text into the real composer instead of sending it. */
   insertIntoComposer?: (text: string) => void
   emitState: (state: OrbState) => void
+  /** Whether a delegated instruction is running in the real session. */
+  emitWorking?: (working: boolean) => void
   emitLevel?: (level: number) => void
   emitTurn?: (turn: Turn) => void
   now?: () => number
@@ -134,6 +142,15 @@ export class VoiceEngine {
     return turn
   }
 
+  /**
+   * True while a delegated instruction is still running in the real session.
+   * The call stays interruptible the whole time: "on it" is not a lockout, so
+   * the user can keep talking, give another instruction, or change their mind.
+   */
+  get working() {
+    return this.busy
+  }
+
   /** Called by the recorder when one utterance is complete. */
   async handleUtterance(pcm: Buffer, sampleRate: number) {
     if (this.muted) {
@@ -182,7 +199,9 @@ export class VoiceEngine {
   }
 
   private conversation(): ChatMessage[] {
-    const messages: ChatMessage[] = [{ role: "system", content: this.config.llm.systemPrompt }]
+    const messages: ChatMessage[] = [
+      { role: "system", content: this.config.llm.systemPrompt + briefingPrompt(this.deps.briefing?.()) },
+    ]
     for (const turn of this.turns) {
       if (turn.role === "user") messages.push({ role: "user", content: turn.text })
       else messages.push({ role: "assistant", content: turn.text })
@@ -231,13 +250,15 @@ export class VoiceEngine {
   }
 
   private async delegate(signal: AbortSignal, instruction: string, expectAnswer = true) {
-    if (this.busy) this.deps.log?.("delegating while the session is busy; queueing", "debug")
+    if (this.busy) this.deps.log?.("a delegation is already running; this one joins it", "debug")
     this.busy = true
+    this.deps.emitWorking?.(true)
     try {
       const answer = await this.deps.askOpencode(instruction, signal)
       return answer.trim()
     } finally {
       this.busy = false
+      this.deps.emitWorking?.(false)
     }
   }
 

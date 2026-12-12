@@ -22,6 +22,60 @@ export function rms(frame: Buffer | Uint8Array) {
   return Math.sqrt(sum / samples)
 }
 
+/**
+ * Energy in `bands` logarithmic frequency buckets of one PCM16LE frame, 0..1.
+ *
+ * A single RMS value makes every bar of a meter rise together, so the shape
+ * never changes and a voice looks like a fixed bell. Splitting the frame by
+ * frequency lets the meter move like a voice: low notes fill the left, sibilance
+ * lights the right.
+ *
+ * A naive DFT at `bands` frequencies is plenty: a 20 ms frame is 320 samples, so
+ * nine bands is under three thousand multiply-adds, cheap next to the rest of a
+ * frame, and it is exact rather than an approximation.
+ */
+export function bandLevels(frame: Buffer, bands: number, sampleRate = 16000) {
+  const samples = Math.floor(frame.length / 2)
+  if (samples < 4 || bands <= 0) return new Array(Math.max(0, bands)).fill(0)
+  const view = new DataView(frame.buffer, frame.byteOffset, frame.byteLength)
+  const mono = new Float64Array(samples)
+  for (let index = 0; index < samples; index++) mono[index] = view.getInt16(index * 2, true) / 32768
+
+  // Bands span 80 Hz to 6 kHz on a log scale, which is where speech lives.
+  const lowest = 80
+  const highest = Math.min(6000, sampleRate / 2 - 1)
+  const edges: number[] = []
+  for (let band = 0; band <= bands; band++) {
+    const t = band / bands
+    edges.push(lowest * Math.pow(highest / lowest, t))
+  }
+
+  const out: number[] = []
+  let peak = 0
+  for (let band = 0; band < bands; band++) {
+    // One probe per band, at its geometric centre, with a Hann window so a frame
+    // that starts mid-cycle does not smear across neighbouring buckets.
+    const frequency = Math.sqrt(edges[band] * edges[band + 1])
+    const omega = (2 * Math.PI * frequency) / sampleRate
+    let real = 0
+    let imaginary = 0
+    for (let index = 0; index < samples; index++) {
+      const window = 0.5 - 0.5 * Math.cos((2 * Math.PI * index) / (samples - 1))
+      const value = mono[index] * window
+      real += value * Math.cos(omega * index)
+      imaginary -= value * Math.sin(omega * index)
+    }
+    const magnitude = (2 * Math.hypot(real, imaginary)) / samples
+    out.push(magnitude)
+    peak = Math.max(peak, magnitude)
+  }
+
+  // Normalise to the loudest band and compress: a raw magnitude is tiny for
+  // speech, so the meter would sit flat without this.
+  if (peak <= 1e-9) return out.map(() => 0)
+  return out.map((value) => Math.min(1, Math.pow(value / peak, 0.6)))
+}
+
 export type WavOptions = { sampleRate: number; channels: number }
 
 /** A canonical 44-byte RIFF/WAVE header for PCM16LE. */

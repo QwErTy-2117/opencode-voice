@@ -11,7 +11,143 @@ import type { OpenCodeClient } from "@opencode/client"
 export type SessionTextMessage = {
   type?: string
   text?: string
-  content?: Array<{ type?: string; text?: string }>
+  content?: Array<{ type?: string; text?: string; path?: string; filePath?: string; input?: Record<string, unknown> }>
+}
+
+/**
+ * A short digest of the session the call belongs to.
+ *
+ * A call started in a session that already has history must not begin with
+ * amnesia: the voice planner is told the session title, the last few exchanges,
+ * and the files it has touched, so "fix that" or "what about the other one"
+ * mean something. The digest is recomputed whenever the call opens or the
+ * normal prompt is used, so chatting outside a call does not leave the planner
+ * behind.
+ */
+export type SessionBriefing = {
+  title: string
+  /** The most recent user instructions, oldest first, trimmed to one line each. */
+  requests: string[]
+  /** The assistant's most recent answers, aligned with `requests`. */
+  answers: string[]
+  /** Paths named in recent tool activity, deduplicated. */
+  files: string[]
+  /** True when the session had anything worth telling the planner. */
+  present: boolean
+}
+
+const MAX_TURNS = 6
+const MAX_FILES = 8
+const LINE = 240
+
+/** Read the session's history and reduce it to a briefing. */
+export async function briefSession(options: {
+  client: OpenCodeClient
+  sessionID: string
+  signal?: AbortSignal
+  log?: (message: string, level?: "debug" | "info" | "warn" | "error") => void
+}): Promise<SessionBriefing | undefined> {
+  const { client, sessionID, signal } = options
+  let title = ""
+  let messages: SessionTextMessage[] = []
+  try {
+    const info = await client.session.get({ sessionID }, { signal })
+    title = typeof info?.title === "string" ? info.title : ""
+  } catch (error) {
+    options.log?.(`could not read the session title: ${messageOf(error)}`, "debug")
+  }
+  try {
+    messages = await readMessages(client, sessionID, signal ?? new AbortController().signal)
+  } catch (error) {
+    options.log?.(`could not read the session history: ${messageOf(error)}`, "debug")
+    return undefined
+  }
+
+  const requests: string[] = []
+  const answers: string[] = []
+  const files = new Set<string>()
+  for (const message of messages) {
+    for (const file of messageFiles(message)) {
+      if (files.size < MAX_FILES) files.add(file)
+    }
+    if (message.type === "user") {
+      const text = condense(String(message.text ?? ""))
+      if (text) requests.push(text)
+      continue
+    }
+    const text = condense(messageText(message))
+    if (text) answers.push(text)
+  }
+
+  const tail = (list: string[]) => list.slice(-MAX_TURNS)
+  const briefing: SessionBriefing = {
+    title: condense(title, 120),
+    requests: tail(requests),
+    answers: tail(answers),
+    files: [...files],
+    present: Boolean(title || requests.length || answers.length || files.size),
+  }
+  return briefing.present ? briefing : undefined
+}
+
+/** Render a briefing into a compact system-prompt section. */
+export function briefingPrompt(briefing: SessionBriefing | undefined) {
+  if (!briefing) return ""
+  const lines: string[] = ["", "", "## The session you are in", ""]
+  if (briefing.title) lines.push(`Title: ${briefing.title}`)
+  if (briefing.requests.length > 0) {
+    lines.push("", "Recent requests the user made in the prompt:")
+    for (const request of briefing.requests) lines.push(`- ${request}`)
+  }
+  if (briefing.answers.length > 0) {
+    lines.push("", "What the coding agent answered:")
+    for (const answer of briefing.answers.slice(-3)) lines.push(`- ${answer}`)
+  }
+  if (briefing.files.length > 0) {
+    lines.push("", `Files recently involved: ${briefing.files.join(", ")}`)
+  }
+  lines.push(
+    "",
+    "Use this only to understand what the user means. The coding agent still owns the code: anything that needs files, the shell, tests, or a change goes through ask_opencode.",
+  )
+  return lines.join("\n")
+}
+
+function condense(text: string, limit = LINE) {
+  const clean = text.replace(/```[\s\S]*?```/g, " ").replace(/\s+/g, " ").trim()
+  return clean.length > limit ? `${clean.slice(0, limit - 1)}…` : clean
+}
+
+function messageOf(error: unknown) {
+  return error instanceof Error ? error.message : String(error)
+}
+
+/** Paths from a message's tool calls, when the projection carries them. */
+export function messageFiles(message: SessionTextMessage) {
+  const found: string[] = []
+  const record = message as unknown as Record<string, unknown>
+  const consider = (value: unknown) => {
+    if (typeof value !== "string") return
+    for (const match of value.matchAll(/[\w@./-]+\.(?:ts|tsx|js|jsx|json|md|py|rs|go|java|kt|cs|cpp|c|h|hpp|css|html|yml|yaml|toml|sh|sql)\b/g)) {
+      found.push(match[0])
+    }
+  }
+  if (Array.isArray(record.content)) {
+    for (const part of record.content as Array<Record<string, unknown>>) {
+      consider(part?.path)
+      consider(part?.filePath)
+      // Tool input is either a JSON string or an object of arguments.
+      if (typeof part?.input === "string") consider(part.input)
+      if (part?.input && typeof part.input === "object") {
+        for (const value of Object.values(part.input as Record<string, unknown>)) {
+          if (typeof value === "string") consider(value)
+        }
+      }
+      // Prose often names the file it changed; that is worth knowing too.
+      if (typeof part?.text === "string") consider(part.text)
+    }
+  }
+  return found
 }
 
 /** Extract plain prose from one projected message, skipping tools and reasoning. */

@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
+import { createMemo, createSignal, For, Index, onCleanup, Show } from "solid-js"
 import { TextAttributes } from "@opentui/core"
 import type { Plugin } from "@opencode/plugin/tui"
 import { stateLabel, type OrbState } from "./orb.ts"
@@ -68,6 +68,7 @@ export function VoiceStage(props: {
               state={state()}
               muted={muted()}
               level={controller.level()}
+              bands={controller.bands()}
               time={time()}
               accent={accent}
               success={success}
@@ -84,6 +85,11 @@ export function VoiceStage(props: {
           <text fg={muted() ? warning : theme.text.base} attributes={TextAttributes.BOLD} flexShrink={0}>
             {muted() ? "muted" : stateLabel(state())}
           </text>
+          <Show when={controller.working() && !muted()}>
+            <text fg={theme.text.muted} flexShrink={0}>
+              · agent working, keep talking
+            </text>
+          </Show>
           <Show when={controller.status()}>
             <text fg={theme.text.muted} wrapMode="none" truncate flexShrink={1} minWidth={0}>
               {controller.status()}
@@ -172,11 +178,16 @@ function StatusGlyph(props: { state: OrbState; muted: boolean; ink: Ink }) {
  * travelling wave while the agent speaks, a slow pulse while it thinks, and a
  * flat quiet line when muted or idle. Heights reuse the orb's state machine
  * rather than inventing a second set of states.
+ *
+ * While listening it draws the *actual* per-band energy of the captured audio,
+ * not a fixed envelope around one number: a voice makes the bars move, and the
+ * shape differs for every syllable instead of always being the same bell.
  */
 function Meter(props: {
   state: OrbState
   muted: boolean
   level: number
+  bands: number[]
   time: number
   accent: string
   success: string
@@ -184,20 +195,24 @@ function Meter(props: {
 }) {
   const heights = createMemo(() => {
     const values: number[] = []
+    // A working agent keeps the state at "thinking", but the microphone is still
+    // live, so the meter should still show what it hears.
+    const listening = props.state === "listening" || (props.state === "thinking" && props.level > 0.02)
     for (let index = 0; index < METER_BARS; index++) {
       const phase = index / Math.max(1, METER_BARS - 1)
       if (props.muted) {
         values.push(0.12)
         continue
       }
+      if (listening && props.bands.length > 0) {
+        const source = props.bands[Math.min(props.bands.length - 1, Math.round(phase * (props.bands.length - 1)))] ?? 0
+        values.push(Math.min(1, Math.max(0.06, source)))
+        continue
+      }
       switch (props.state) {
         case "listening": {
-          // An envelope over the mic level, so silence is a low quiet line and
-          // speech rises under the middle of the row.
-          const envelope = 0.45 + 0.55 * Math.sin(phase * Math.PI)
-          const live = Math.min(1, props.level * 4.5) * envelope
-          const shimmer = 0.06 * (0.5 + 0.5 * Math.sin(props.time * 6 + phase * 7))
-          values.push(Math.min(1, live + shimmer))
+          // Before the first frame arrives there are no bands yet.
+          values.push(Math.min(1, Math.max(0.06, props.level * 4)))
           break
         }
         case "speaking":
@@ -223,17 +238,18 @@ function Meter(props: {
 
   return (
     <box flexDirection="row" flexShrink={0}>
-      <For each={heights()}>
+      {/*
+        Index, not For: a meter is a fixed number of bars whose values change.
+        For keys by item value, so two bars at the same height share a node and
+        the row freezes as soon as heights repeat.
+      */}
+      <Index each={heights()}>
         {(value) => {
           const steps = METER_STEPS.length
-          const index = Math.min(steps - 1, Math.max(0, Math.round(value * (steps - 1))))
-          return (
-            <text fg={color()}>
-              {METER_STEPS[index] ?? METER_STEPS[0]}
-            </text>
-          )
+          const index = () => Math.min(steps - 1, Math.max(0, Math.round(value() * (steps - 1))))
+          return <text fg={color()}>{METER_STEPS[index()] ?? METER_STEPS[0]}</text>
         }}
-      </For>
+      </Index>
     </box>
   )
 }

@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Session awareness.** A call opened in a session that already has history is briefed from it: the
+  session title, the last few requests typed in the prompt, the coding agent's recent answers, and
+  the files involved. The briefing goes into the voice planner's system prompt and is refreshed when
+  the call opens and whenever the normal prompt produces a reply, so chatting outside a call is not
+  forgotten.
+- **Talk while the agent works.** Delegating to the coding agent no longer closes the microphone:
+  only the agent's own speech is gated out, so another instruction mid-run works. The capsule shows
+  "agent working, keep talking" while a delegation runs.
 - **Silero VAD** for voice activity detection, on by default. The plugin ships the v5 ONNX weights
   (`models/silero_vad.onnx`) and scores 64 ms chunks in a small Python sidecar
   (`scripts/silero_vad.py`) over a length-prefixed stdio protocol, about 0.3 ms per chunk. It tells a
@@ -22,9 +30,9 @@ All notable changes to this project are documented here. The format follows
   [Hex](https://github.com/anomalyco/hex)'s capture capsule: a live block meter, a state glyph and
   word, up to three caption lines, then `mute` and `×`. No separate stage view, no header row, no
   footer, no hint line.
-- The in-call visualiser is a block meter that reuses the orb's states — it follows the microphone
-  while listening, ripples while speaking, pulses while thinking, and flattens when muted. The
-  orb itself remains as a standalone preview (`/voice-preview`) and its dotted styles are unchanged.
+- The in-call visualiser is a block meter that reuses the orb's states — it draws the microphone's
+  real per-band spectrum while listening, ripples while speaking, and flattens when muted. The orb
+  itself remains as a standalone preview (`/voice-preview`) and its dotted styles are unchanged.
 - Captions are capped at three lines and default to three; the meter settings replace the old orb
   style/size menu, which now only configures the preview.
 - The muted look is a standby power ring in the preview and `◆ muted` with a flat meter in the
@@ -40,6 +48,13 @@ All notable changes to this project are documented here. The format follows
   visible in the other session; it now ends instead.
 - Crash `TypeError: undefined is not an object (evaluating 'vad.push')` when a late microphone frame
   arrived after capture stopped.
+- **The meter was frozen on the first call.** It was gated on `Vad.listening`, which is only true
+  mid-utterance, so the bars only moved for a fraction of a second at a time and appeared to sit on
+  one curve until a mute/unmute reset the state. It now follows the microphone for the whole call.
+- Bars were driven by one scalar under a fixed sine envelope, so every frame was the same shape.
+  They now come from a small per-frame DFT, nine log-spaced bands, and are rendered with `Index`
+  instead of `For` — `For` keys by value, so bars at equal heights reused a stale node and the row
+  could freeze outright.
 - Muting left a stale status like `hearing you…` on screen; muting now clears it.
 - The footer status read `voice muted · muted`; it now prints the state once.
 - Settings: switching provider left the old provider's model name and base URL in place, so

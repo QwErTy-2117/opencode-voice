@@ -7,8 +7,8 @@ import { SileroVad, detectSilero, SILERO_FRAME_SAMPLES, SILERO_SAMPLE_RATE, Vad,
 import { VoiceEngine, type Turn } from "./engine.ts"
 import { createRealtimeSession, type RealtimeSession } from "./realtime.ts"
 import { chat, speechChunks, speakable, playClip, synthesize, transcribe, type AudioClip, type ProviderDeps } from "./providers.ts"
-import { applyGain } from "./audio.ts"
-import { askOpencode } from "./bridge.ts"
+import { applyGain, bandLevels } from "./audio.ts"
+import { askOpencode, briefSession, briefingPrompt, type SessionBriefing } from "./bridge.ts"
 import { changedFrom, normalizeConfig, resolveConfig, type ConfigLayer, type VoiceConfig } from "./config.ts"
 import type { OpenCodeClient } from "@opencode/client"
 import type { OrbState } from "./orb.ts"
@@ -58,12 +58,16 @@ export function createVoiceController(input: ControllerInput) {
   const config = initial.config
   const [state, setState] = createSignal<OrbState>("idle")
   const [level, setLevel] = createSignal(0)
+  /** Per-band energy for the meter, updated with every captured frame. */
+  const [bands, setBands] = createSignal<number[]>([])
   const [turns, setTurns] = createSignal<Turn[]>([])
   const [callActive, setCallActive] = createSignal(false)
   const [recording, setRecording] = createSignal(false)
   const [muted, setMuted] = createSignal(false)
   const [pttActive, setPttActive] = createSignal(false)
   const [status, setStatus] = createSignal("")
+  /** True while a delegated instruction runs in the real session. */
+  const [working, setWorking] = createSignal(false)
   const [sources, setSources] = createSignal(initial.sources)
   const [warnings, setWarnings] = createSignal(initial.warnings)
   /** The session this call belongs to. A call never follows the user across sessions. */
@@ -75,6 +79,8 @@ export function createVoiceController(input: ControllerInput) {
   let vad: Vad | undefined
   let realtime: RealtimeSession | undefined
   let silero: SileroVad | undefined
+  /** What the session is about, refreshed when the call opens and after prompt use. */
+  let briefing: SessionBriefing | undefined
   let assistantBuffer = ""
   let realtimeUserBuffer = ""
   let realtimeAssistantBuffer = ""
@@ -118,7 +124,9 @@ export function createVoiceController(input: ControllerInput) {
       play: (clip, providerDeps) => playClip(clip, config, { ...providerDeps, env: process.env }),
       volume: (clip) => applyVolume(clip, config.output.volume),
       askOpencode: (instruction, signal) => ask(instruction, signal),
+      briefing: () => briefing,
       emitState: applyState,
+      emitWorking: (working) => setWorking(working),
       emitTurn: () => setTurns(engine?.history ?? []),
       log: input.log,
     })
@@ -127,6 +135,27 @@ export function createVoiceController(input: ControllerInput) {
 
   function ensureEngine() {
     return engine ?? buildEngine()
+  }
+
+  /**
+   * Read the session's history into a briefing the planner can use. Called when
+   * a call opens and after the normal prompt finishes, so chatting outside a
+   * call updates what the voice agent knows.
+   */
+  async function refreshBriefing() {
+    const sessionID = session()
+    if (!sessionID) return undefined
+    try {
+      return await briefSession({
+        client: input.client,
+        sessionID,
+        signal: abort.signal,
+        log: input.log,
+      })
+    } catch (error) {
+      input.log(`could not brief the session: ${error instanceof Error ? error.message : String(error)}`, "debug")
+      return undefined
+    }
   }
 
   async function ask(instruction: string, signal: AbortSignal) {
@@ -265,6 +294,7 @@ export function createVoiceController(input: ControllerInput) {
         return
       }
       const level = measure(frame)
+      setBands(bandLevels(frame, 9))
       // Barge-in: speaking, and the room is loud enough to be a voice. Stop
       // playback immediately so the user is not talking over the agent.
       if (
@@ -282,14 +312,16 @@ export function createVoiceController(input: ControllerInput) {
         setLevel(Math.min(1, level * 6))
         return
       }
-      // Half duplex: never listen while the model is thinking or speaking.
-      if (state() === "thinking" || state() === "speaking") {
+      // Half duplex applies to the *speaker*, not to a working agent: while the
+      // coding agent runs, the user may keep talking and give another
+      // instruction. Only the model's own speech is muted out.
+      if (state() === "speaking") {
         detector.reset()
-        setLevel(0)
+        setLevel(Math.min(1, level * 6))
         return
       }
       for (const event of detector.push(frame, level >= configState.input.vad.threshold)) collect(event)
-      setLevel(Math.min(1, (detector.listening ? 1 : 0) * Math.max(0, level * 6)))
+      setLevel(Math.min(1, level * 6))
     })
     microphone?.start()
     setRecording(true)
@@ -338,7 +370,6 @@ export function createVoiceController(input: ControllerInput) {
           if (!detector || muted()) return
           const isSpeech = probability >= configState.input.vad.probability
           for (const event of detector.push(next, isSpeech, chunkMs)) collect(event)
-          setLevel(Math.min(1, detector.listening ? 1 : 0))
         })
         .catch(() => undefined)
         .finally(() => {
@@ -358,6 +389,7 @@ export function createVoiceController(input: ControllerInput) {
         return
       }
       const level = measure(frame)
+      setBands(bandLevels(frame, 9))
       // Barge-in still uses the cheap RMS gate: it needs to be immediate, and
       // talking over playback is a louder signal than Silero needs to resolve.
       if (
@@ -369,13 +401,15 @@ export function createVoiceController(input: ControllerInput) {
         detector.reset()
         queued = []
       }
-      const halfDuplex = state() === "thinking" || state() === "speaking"
+      // Mute only the model's own playback; a working agent does not stop the
+      // user from talking.
+      const halfDuplex = state() === "speaking"
       if (halfDuplex) {
         detector.reset()
         pending = []
         pendingBytes = 0
         queued = []
-        setLevel(0)
+        setLevel(Math.min(1, level * 6))
         return
       }
       if (configState.input.mode === "push-to-talk" && !pttActive()) {
@@ -383,7 +417,7 @@ export function createVoiceController(input: ControllerInput) {
         return
       }
 
-      if (detector.listening) setLevel(Math.min(1, level * 6))
+      setLevel(Math.min(1, level * 6))
       pending.push(frame)
       pendingBytes += frame.length
       if (pendingBytes < bytes) return
@@ -440,6 +474,7 @@ export function createVoiceController(input: ControllerInput) {
     vad = undefined
     setRecording(false)
     setLevel(0)
+    setBands([])
   }
 
   // ------------------------------------------------------------- call control
@@ -448,7 +483,8 @@ export function createVoiceController(input: ControllerInput) {
     if (callActive()) return
     setSession(input.currentSessionID())
     applyState("connecting")
-    setStatus("connecting…")
+    setStatus("reading the session…")
+    briefing = await refreshBriefing()
     setCallActive(true)
     setTurns([])
     assistantBuffer = ""
@@ -689,6 +725,10 @@ export function createVoiceController(input: ControllerInput) {
     // reactive reads
     state,
     level,
+    /** True while a delegated instruction is running in the session. */
+    working,
+    /** Per-band microphone energy, for the meter. */
+    bands,
     turns,
     callActive,
     recording,
@@ -705,6 +745,8 @@ export function createVoiceController(input: ControllerInput) {
     updateConfig,
     reload,
     reset,
+    /** Re-read what the session is about; also called when the prompt is used. */
+    refreshBriefing,
     // call lifecycle
     startCall,
     endCall,

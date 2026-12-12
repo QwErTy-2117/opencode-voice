@@ -15,12 +15,15 @@ are capped at three lines so the exchange reads at a glance instead of filling t
 
 ## The meter
 
-A row of block characters (`▁▂▃▄▅▆▇█`) that reuses the orb's state machine:
+A row of block characters (`▁▂▃▄▅▆▇█`). While listening it draws the **real per-band
+energy** of the captured audio — a small DFT over each 20 ms frame, nine log-spaced bands from
+80 Hz to 6 kHz — so the shape follows each syllable instead of always being the same bell curve:
 
 | State | Meter | Glyph |
 | --- | --- | --- |
-| `listening` | Follows the microphone level, under a soft envelope. | `●` red |
-| `thinking` | A slow travelling pulse. | `◐` accent |
+| `listening` | The microphone's own spectrum, band by band. | `●` red |
+| `thinking` (agent working) | The microphone's spectrum, because you can still talk. | `◐` accent |
+| `thinking` (voice model) | A slow travelling pulse. | `◐` accent |
 | `speaking` | A faster ripple. | `◉` green |
 | `connecting` | A gentle drift. | `◌` muted |
 | `muted` | Flat and quiet. | `◆` amber |

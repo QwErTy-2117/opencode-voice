@@ -1,12 +1,12 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { renderOrbFrame, renderOrbLines, fitOrb, stateLabel, colorForLevel } from "../src/orb.ts"
-import { chunkText, pcmToWav, rms, toMono, resample, toWav16k } from "../src/audio.ts"
+import { bandLevels, chunkText, pcmToWav, rms, toMono, resample, toWav16k } from "../src/audio.ts"
 import { Vad, splitOnSilence, SILERO_FRAME_SAMPLES, SILERO_SAMPLE_RATE, type VadConfig } from "../src/vad.ts"
 import { changedFrom, DEFAULT_CONFIG, merge, normalizeConfig, resolveConfig, resolveApiKey, missingSettings, describeConfig, STT_PROVIDERS, LLM_PROVIDERS, TTS_PROVIDERS, REALTIME_PROVIDERS } from "../src/config.ts"
 import { speakable, speechChunks, chat, transcribe, synthesize } from "../src/providers.ts"
 import { PRESETS, findPreset } from "../src/presets.ts"
-import { lastAssistantAfter, latestAssistantText } from "../src/bridge.ts"
+import { briefingPrompt, briefSession, lastAssistantAfter, latestAssistantText, messageFiles } from "../src/bridge.ts"
 
 // ------------------------------------------------------------------ the orb
 
@@ -124,11 +124,11 @@ test("state labels match the states", () => {
 
 // ---------------------------------------------------------------- audio glue
 
-function tone(sampleRate: number, ms: number, amplitude = 0.5) {
+function tone(sampleRate: number, ms: number, amplitude = 0.5, hz = 440) {
   const samples = Math.round((sampleRate * ms) / 1000)
   const buffer = Buffer.alloc(samples * 2)
   for (let index = 0; index < samples; index++) {
-    buffer.writeInt16LE(Math.round(Math.sin((index / sampleRate) * 2 * Math.PI * 440) * amplitude * 32767), index * 2)
+    buffer.writeInt16LE(Math.round(Math.sin((index / sampleRate) * 2 * Math.PI * hz) * amplitude * 32767), index * 2)
   }
   return buffer
 }
@@ -686,4 +686,96 @@ test("an unknown vad backend falls back to silero with a warning", () => {
   )
   assert.equal(config.input.vad.backend, "silero")
   assert.ok(warnings.some((warning) => warning.includes("VAD backend")))
+})
+
+// ------------------------------------------------------ the session briefing
+
+const historyClient = (messages: unknown[], title = "Makeblock board USB detection") =>
+  ({
+    session: {
+      get: async () => ({ title }),
+      context: async () => messages,
+    },
+  }) as never
+
+test("briefSession summarizes the requests, answers and files of a session", async () => {
+  const briefing = await briefSession({
+    client: historyClient([
+      { type: "user", text: "The motor on M1 spins backwards" },
+      {
+        type: "assistant",
+        content: [
+          { type: "reasoning", text: "checking" },
+          { type: "tool", input: { path: "src/auriga/motor.h" } },
+          { type: "text", text: "Pins were inverted in src/auriga/motor.h; I swapped s1 and s2." },
+        ],
+      },
+    ]),
+    sessionID: "ses_test",
+  })
+  assert.ok(briefing)
+  assert.equal(briefing.title, "Makeblock board USB detection")
+  assert.deepEqual(briefing.requests, ["The motor on M1 spins backwards"])
+  assert.ok(briefing.answers[0].includes("Pins were inverted"))
+  assert.deepEqual(briefing.files, ["src/auriga/motor.h"])
+})
+
+test("briefSession says nothing for an empty session", async () => {
+  assert.equal(await briefSession({ client: historyClient([], ""), sessionID: "ses_test" }), undefined)
+})
+
+test("briefSession survives a session that cannot be read", async () => {
+  const client = {
+    session: {
+      get: async () => ({ title: "Broken" }),
+      context: async () => {
+        throw new Error("nope")
+      },
+    },
+  } as never
+  assert.equal(await briefSession({ client, sessionID: "ses_test" }), undefined)
+})
+
+test("briefingPrompt states the title, requests and that code still goes through ask_opencode", async () => {
+  const briefing = await briefSession({
+    client: historyClient([{ type: "user", text: "add a ramp to the motor" }]),
+    sessionID: "ses_test",
+  })
+  const prompt = briefingPrompt(briefing)
+  assert.ok(prompt.includes("Makeblock board USB detection"))
+  assert.ok(prompt.includes("add a ramp to the motor"))
+  assert.ok(prompt.includes("ask_opencode"))
+  assert.equal(briefingPrompt(undefined), "")
+})
+
+test("messageFiles pulls paths out of tool input and prose", () => {
+  const files = messageFiles({
+    type: "assistant",
+    content: [{ type: "text", text: "Edited src/main.rs and tests/core.test.ts." }],
+  })
+  assert.ok(files.includes("src/main.rs"))
+  assert.ok(files.includes("tests/core.test.ts"))
+})
+
+// ------------------------------------------------------------- the meter bands
+
+test("bandLevels separates frequencies instead of one flat level", () => {
+  // A 200 Hz tone and a 3 kHz tone must light different bands. If they looked
+  // the same the meter would be a fixed bell curve around a single number.
+  const low = tone(16000, 20, 0.5, 200)
+  const high = tone(16000, 20, 0.5, 3000)
+  const lowBands = bandLevels(low, 9)
+  const highBands = bandLevels(high, 9)
+  assert.equal(lowBands.length, 9)
+  const peakOf = (bands: number[]) => bands.indexOf(Math.max(...bands))
+  assert.ok(peakOf(lowBands) < peakOf(highBands), `low ${peakOf(lowBands)} vs high ${peakOf(highBands)}`)
+})
+
+test("bandLevels reports silence as flat zero", () => {
+  assert.deepEqual(bandLevels(Buffer.alloc(1280), 9), [0, 0, 0, 0, 0, 0, 0, 0, 0])
+})
+
+test("bandLevels stays within 0..1", () => {
+  const loud = tone(16000, 20, 1)
+  for (const value of bandLevels(loud, 9)) assert.ok(value >= 0 && value <= 1, `value ${value}`)
 })
