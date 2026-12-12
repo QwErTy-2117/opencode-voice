@@ -122,11 +122,13 @@ export class SileroVad {
   private process?: ChildProcessWithoutNullStreams
   private buffer: Buffer = Buffer.alloc(0)
   private readonly waiters: Array<(value: number) => void> = []
-  private readonly rejecters: Array<(error: Error) => void> = []
+  /** A sidecar that stops answering must not leave the microphone deaf forever. */
+  private readonly scoreTimeoutMs = 3000
   private stderr = ""
   private dead = false
   readonly ok: boolean
-  readonly reason: string
+  /** Populated when the sidecar fails, for the doctor and the logs. */
+  reason = ""
   private readonly script: string
   private readonly python: string
 
@@ -144,16 +146,16 @@ export class SileroVad {
       child.stderr.on("data", (chunk: Buffer) => {
         this.stderr = (this.stderr + chunk.toString()).slice(-1000)
       })
-      child.on("error", (error) => this.die(error))
+      child.on("error", () => this.die())
       child.on("close", (code) => {
-        if (code !== 0 && code !== null) {
-          this.die(new Error(this.stderr.trim() || `silero sidecar exited ${code}`))
-        } else {
-          this.die(new Error("silero sidecar closed"))
+        if (code !== 0 && code !== null && this.stderr.trim()) {
+          this.reason = this.stderr.trim()
         }
+        this.die()
       })
     } catch (error) {
-      this.die(error instanceof Error ? error : new Error(String(error)))
+      this.reason = error instanceof Error ? error.message : String(error)
+      this.die()
     }
   }
 
@@ -161,10 +163,10 @@ export class SileroVad {
     return this.process !== undefined && !this.dead
   }
 
-  private die(error: Error) {
+  private die() {
     this.dead = true
     this.process = undefined
-    while (this.rejecters.length > 0) this.rejecters.shift()?.(error)
+    // Pending scores resolve to 0: no speech evidence, the caller keeps running.
     while (this.waiters.length > 0) this.waiters.shift()?.(0)
   }
 
@@ -177,12 +179,32 @@ export class SileroVad {
     }
   }
 
-  /** Score one chunk. Resolves to 0 if the sidecar died, so callers degrade rather than hang. */
+  /**
+   * Score one chunk. Resolves to 0 if the sidecar died or stopped answering, so
+   * a wedged inference degrades to "no speech this chunk" instead of hanging the
+   * capture loop (which would leave the mic permanently deaf).
+   */
   score(pcm: Buffer): Promise<number> {
     if (!this.running) return Promise.resolve(0)
-    return new Promise((resolve, reject) => {
-      this.waiters.push(resolve)
-      this.rejecters.push(reject)
+    return new Promise((resolve) => {
+      let finished = false
+      const settle = (value: number) => {
+        if (finished) return
+        finished = true
+        clearTimeout(timer)
+        const index = this.waiters.indexOf(settle)
+        if (index >= 0) this.waiters.splice(index, 1)
+        resolve(value)
+      }
+      const timer = setTimeout(() => {
+        // A reply may still be in flight; treat the process as broken so the next
+        // call starts clean instead of drifting out of sync with the protocol.
+        this.reason = `sidecar did not answer within ${this.scoreTimeoutMs} ms`
+        this.die()
+        settle(0)
+      }, this.scoreTimeoutMs)
+      timer.unref?.()
+      this.waiters.push(settle)
       const header = Buffer.alloc(4)
       header.writeUInt32LE(pcm.length, 0)
       this.process?.stdin.write(Buffer.concat([header, pcm]))
