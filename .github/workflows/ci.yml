@@ -18,9 +18,10 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+          cache-dependency-path: scripts/requirements.txt
       # The Silero sidecar is optional at runtime, and its tests skip without
       # numpy/onnxruntime. Install them here so CI actually exercises it.
-      - run: pip install numpy onnxruntime
+      - run: pip install -r scripts/requirements.txt
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
